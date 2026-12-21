@@ -11,11 +11,9 @@ import java.util.Locale
 class Prefs(context: Context) {
 
     private val sp: SharedPreferences =
-        context.getSharedPreferences("asistenjp_prefs_v4_1", Context.MODE_PRIVATE)
+        context.getSharedPreferences("asistenjp_prefs_v4_2", Context.MODE_PRIVATE)
 
     companion object {
-        // --- DEFAULTS KUNCI BAWAAN (semua bisa diedit user & direset) ---
-        // Hindari kata tunggal terlalu umum seperti "followers" sendirian agar chat tanya buyer tidak salah lolos!
         const val DEFAULT_BUILTIN_JASUN =
             "jasa suntik sosmed,suntik sosmed,suntik ig,saluran wa,harga mulai dari 5k,mulai dari 5k,pengikut saluran,1.000 followers,1.000 likes,1.000 views"
         const val DEFAULT_BUILTIN_SERBA_3K =
@@ -25,23 +23,30 @@ class Prefs(context: Context) {
         const val DEFAULT_BUILTIN_FORMAT_MARKERS =
             "format jp,jaspost,format sell,jasa jual akun,bukan akun admin,bukan stok,titipan member,mc :,mc / rekber,no penjual,no seller,nomer:,nama seller,wajib rekber,wajib menggunakan mc,gunakan jasa admin,no rekber = auto scam,minat? chat admin"
         const val DEFAULT_BUILTIN_PHONES = "087869293876,0878-6929-3876"
-        // TIDAK memuat 'rekber', 'jual', 'akun', 'dana', 'buyer' agar format Keyy/SEN17/Skyzo lolos!
         const val DEFAULT_BUILTIN_HARD_BLOCKED =
             "akun ff,free fire,mobile legends,mlbb,mlm,jual hp,hp second"
-
         const val DEFAULT_SKIP_CHAT_NAMES =
             "diarsipkan,archived,saluran,channels,status,komunitas,communities,meta ai,whatsapp,chat terkunci,locked chats,siaran baru,grup baru"
-        private const val MAX_LOGS = 150
+        private const val MAX_LOGS = 180
     }
 
-    // --- Operational flags ---
     var isRunning: Boolean
         get() = sp.getBoolean("is_running", false)
         set(v) = sp.edit().putBoolean("is_running", v).apply()
 
+    // DEFAULT FALSE: langsung jalan full-auto & benar-benar kirim!
     var simulationMode: Boolean
-        get() = sp.getBoolean("simulation_mode", true)
+        get() = sp.getBoolean("simulation_mode", false)
         set(v) = sp.edit().putBoolean("simulation_mode", v).apply()
+
+    // DEFAULT TRUE: setiap chat yang tidak ada JP / tidak open JP dikirimi "bantu jp in"
+    var sendFallbackText: Boolean
+        get() = sp.getBoolean("send_fallback_text", true)
+        set(v) = sp.edit().putBoolean("send_fallback_text", v).apply()
+
+    var fallbackText: String
+        get() = sp.getString("fallback_text", "bantu jp in") ?: "bantu jp in"
+        set(v) = sp.edit().putString("fallback_text", v.trim().ifBlank { "bantu jp in" }).apply()
 
     var startInArchive: Boolean
         get() = sp.getBoolean("start_in_archive", false)
@@ -71,7 +76,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("keep_screen_on", true)
         set(v) = sp.edit().putBoolean("keep_screen_on", v).apply()
 
-    // --- Toggles Kunci Bawaan vs Kunci Editan Saya (Custom) ---
     var useBuiltinKeys: Boolean
         get() = sp.getBoolean("use_builtin_keys", true)
         set(v) = sp.edit().putBoolean("use_builtin_keys", v).apply()
@@ -80,12 +84,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("use_custom_keys", true)
         set(v) = sp.edit().putBoolean("use_custom_keys", v).apply()
 
-    // DEFAULT FALSE: nomor HP BUKAN kunci wajib!
     var requirePhone: Boolean
         get() = sp.getBoolean("require_phone", false)
         set(v) = sp.edit().putBoolean("require_phone", v).apply()
 
-    // --- KUNCI BAWAAN (editable & resettable) ---
     var builtinJasunCsv: String
         get() = sp.getString("builtin_jasun_csv", DEFAULT_BUILTIN_JASUN) ?: DEFAULT_BUILTIN_JASUN
         set(v) = sp.edit().putString("builtin_jasun_csv", v.trim()).apply()
@@ -123,7 +125,6 @@ class Prefs(context: Context) {
             .apply()
     }
 
-    // --- KUNCI EDITAN SAYA (Custom) ---
     var customProductRulesText: String
         get() = sp.getString("custom_product_rules", "") ?: ""
         set(v) = sp.edit().putString("custom_product_rules", v.trim()).apply()
@@ -175,18 +176,17 @@ class Prefs(context: Context) {
         get() = sp.getString("blacklist_csv", "") ?: ""
         set(v) = sp.edit().putString("blacklist_csv", v.trim()).apply()
 
-    // --- Batch & Timing ---
     var batchAdminLimit: Int
-        get() = sp.getInt("batch_admin_limit", 40).coerceIn(1, 250)
-        set(v) = sp.edit().putInt("batch_admin_limit", v.coerceIn(1, 250)).apply()
+        get() = sp.getInt("batch_admin_limit", 150).coerceIn(1, 500)
+        set(v) = sp.edit().putInt("batch_admin_limit", v.coerceIn(1, 500)).apply()
 
     var maxDailyForwards: Int
         get() = sp.getInt("max_daily_forwards", 400).coerceIn(1, 1500)
         set(v) = sp.edit().putInt("max_daily_forwards", v.coerceIn(1, 1500)).apply()
 
     var minDelaySec: Int
-        get() = sp.getInt("min_delay_sec", 8).coerceIn(3, 120)
-        set(v) = sp.edit().putInt("min_delay_sec", v.coerceIn(3, 120)).apply()
+        get() = sp.getInt("min_delay_sec", 8).coerceIn(2, 120)
+        set(v) = sp.edit().putInt("min_delay_sec", v.coerceIn(2, 120)).apply()
 
     var maxDelaySec: Int
         get() = sp.getInt("max_delay_sec", 15).coerceIn(minDelaySec, 180)
@@ -201,20 +201,16 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("rest_duration_min", v.coerceIn(1, 30)).apply()
 
     var maxScrollUpPerChat: Int
-        get() = sp.getInt("max_scroll_up_chat", 6).coerceIn(1, 15)
+        get() = sp.getInt("max_scroll_up_chat", 5).coerceIn(1, 15)
         set(v) = sp.edit().putInt("max_scroll_up_chat", v.coerceIn(1, 15)).apply()
 
     var maxScrollDownList: Int
-        get() = sp.getInt("max_scroll_down_list", 60).coerceIn(5, 250)
-        set(v) = sp.edit().putInt("max_scroll_down_list", v.coerceIn(5, 250)).apply()
+        get() = sp.getInt("max_scroll_down_list", 80).coerceIn(5, 300)
+        set(v) = sp.edit().putInt("max_scroll_down_list", v.coerceIn(5, 300)).apply()
 
     var maxProductsPerAdmin: Int
         get() = sp.getInt("max_products_per_admin", 3).coerceIn(1, 8)
         set(v) = sp.edit().putInt("max_products_per_admin", v.coerceIn(1, 8)).apply()
-
-    var nonAdminCacheDays: Int
-        get() = sp.getInt("non_admin_cache_days", 7).coerceIn(0, 30)
-        set(v) = sp.edit().putInt("non_admin_cache_days", v.coerceIn(0, 30)).apply()
 
     fun csvToList(raw: String): List<String> =
         raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -241,7 +237,6 @@ class Prefs(context: Context) {
         removeKnownAdmin(clean)
     }
 
-    // --- Date rollover for daily checkpoint ---
     private fun todayKey(): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -254,6 +249,7 @@ class Prefs(context: Context) {
                 .putString("done_products_today", "{}")
                 .putString("done_admins_today", "[]")
                 .putString("jp_sent_today", "[]")
+                .putString("fallback_sent_today", "[]")
                 .apply()
         }
     }
@@ -342,6 +338,25 @@ class Prefs(context: Context) {
         sp.edit().putString("jp_sent_today", arr.toString()).apply()
     }
 
+    fun hasSentFallbackToday(adminKey: String): Boolean {
+        ensureToday()
+        val arr = runCatching { JSONArray(sp.getString("fallback_sent_today", "[]") ?: "[]") }
+            .getOrDefault(JSONArray())
+        for (i in 0 until arr.length()) {
+            if (arr.optString(i) == adminKey) return true
+        }
+        return false
+    }
+
+    fun markFallbackSentToday(adminKey: String) {
+        ensureToday()
+        if (hasSentFallbackToday(adminKey)) return
+        val arr = runCatching { JSONArray(sp.getString("fallback_sent_today", "[]") ?: "[]") }
+            .getOrDefault(JSONArray())
+        arr.put(adminKey)
+        sp.edit().putString("fallback_sent_today", arr.toString()).apply()
+    }
+
     fun resetTodayCheckpoint() {
         sp.edit()
             .putString("checkpoint_day", todayKey())
@@ -349,10 +364,10 @@ class Prefs(context: Context) {
             .putString("done_products_today", "{}")
             .putString("done_admins_today", "[]")
             .putString("jp_sent_today", "[]")
+            .putString("fallback_sent_today", "[]")
             .apply()
     }
 
-    // --- Known Admins Auto-Discovery Registry ---
     fun recordKnownAdmin(displayName: String, productKey: String, incrementedForward: Boolean) {
         val key = ProductMatcher.normalizeChatKey(displayName)
         if (key.isBlank()) return
@@ -368,7 +383,6 @@ class Prefs(context: Context) {
         rec.put("totalFwd", if (incrementedForward) prev + 1 else prev)
         obj.put(key, rec)
         sp.edit().putString("known_admins_json", obj.toString()).apply()
-        removeFromNonAdminCache(key)
     }
 
     fun isKnownAdmin(chatName: String): Boolean {
@@ -419,48 +433,6 @@ class Prefs(context: Context) {
         return out.sortedByDescending { it.lastSeenMs }
     }
 
-    // --- Non-admin buyer cache ---
-    fun markNonAdmin(chatName: String) {
-        if (nonAdminCacheDays <= 0 || isKnownAdmin(chatName)) return
-        val key = ProductMatcher.normalizeChatKey(chatName)
-        if (key.isBlank()) return
-        val obj = runCatching { JSONObject(sp.getString("non_admin_cache", "{}") ?: "{}") }
-            .getOrDefault(JSONObject())
-        obj.put(key, System.currentTimeMillis())
-        sp.edit().putString("non_admin_cache", obj.toString()).apply()
-    }
-
-    fun isCachedNonAdmin(chatName: String): Boolean {
-        if (nonAdminCacheDays <= 0 || isKnownAdmin(chatName)) return false
-        val key = ProductMatcher.normalizeChatKey(chatName)
-        val obj = runCatching { JSONObject(sp.getString("non_admin_cache", "{}") ?: "{}") }
-            .getOrDefault(JSONObject())
-        val ts = obj.optLong(key, 0L)
-        if (ts == 0L) return false
-        val ttlMs = nonAdminCacheDays * 86_400_000L
-        return (System.currentTimeMillis() - ts) < ttlMs
-    }
-
-    private fun removeFromNonAdminCache(key: String) {
-        val obj = runCatching { JSONObject(sp.getString("non_admin_cache", "{}") ?: "{}") }
-            .getOrDefault(JSONObject())
-        if (obj.has(key)) {
-            obj.remove(key)
-            sp.edit().putString("non_admin_cache", obj.toString()).apply()
-        }
-    }
-
-    fun getNonAdminCacheCount(): Int {
-        val obj = runCatching { JSONObject(sp.getString("non_admin_cache", "{}") ?: "{}") }
-            .getOrDefault(JSONObject())
-        return obj.length()
-    }
-
-    fun clearNonAdminCache() {
-        sp.edit().putString("non_admin_cache", "{}").apply()
-    }
-
-    // --- Logs ---
     fun appendLog(message: String) {
         val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
         val line = "[$stamp] $message"

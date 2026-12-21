@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +30,7 @@ class JpAccessibilityService : AccessibilityService() {
         WAIT_CHAT_OPEN,
         SCAN_CHAT_BUBBLES,
         WAIT_JP_PREFIX_SENT,
+        WAIT_FALLBACK_TEXT_SENT,
         WAIT_LONG_PRESS_MENU,
         WAIT_FORWARD_PICKER,
         TYPE_FORWARD_SEARCH,
@@ -53,6 +55,7 @@ class JpAccessibilityService : AccessibilityService() {
     private var lastChatSig = ""
     private var sawAnyJpInCurrentChat = false
     private var longPressTriedForProduct = false
+    private var searchTypedOnce = false
 
     private var activeBubble: BubbleCandidate? = null
     private var activeProductKey = ""
@@ -76,7 +79,7 @@ class JpAccessibilityService : AccessibilityService() {
                 enterStep(Step.SCAN_LIST, 1200L)
             }
             if (prefs.isRunning) {
-                handler.postDelayed(this, 650L)
+                handler.postDelayed(this, 600L)
             } else {
                 heartbeatRunning = false
             }
@@ -87,7 +90,7 @@ class JpAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         prefs = Prefs(this)
-        prefs.appendLog("Aksesibilitas v4.1 terhubung.")
+        prefs.appendLog("Aksesibilitas v4.2 terhubung.")
         ServiceState.statusText = if (prefs.isRunning) "Siap jalan" else "Siaga"
         ServiceState.notifyChanged()
         if (prefs.isRunning) startAutomation()
@@ -108,7 +111,7 @@ class JpAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Loop digerakkan oleh Heartbeat Timer agar tetap bangun setelah jeda/istirahat.
+        // Full-auto digerakkan oleh heartbeat timer agar stabil & anti-macet
     }
 
     fun startAutomation() {
@@ -127,9 +130,9 @@ class JpAccessibilityService : AccessibilityService() {
         notWaSinceMs = 0L
         resetChatVars()
 
-        val modeLabel = if (prefs.simulationMode) "Simulasi" else "Aktif"
-        val phoneRule = if (prefs.requirePhone) "Wajib No" else "No Opsional"
-        prefs.appendLog("Auto-Scan mulai ($modeLabel · $phoneRule) · Batch ${prefs.batchAdminLimit}.")
+        val modeLabel = if (prefs.simulationMode) "Simulasi" else "FULL-AUTO"
+        val fbInfo = if (prefs.sendFallbackText) "Fallback='${prefs.fallbackText}'" else "Fallback=OFF"
+        prefs.appendLog("Mulai $modeLabel · $fbInfo · Batch ${prefs.batchAdminLimit}.")
 
         if (!prefs.useCurrentScreen) {
             launchWhatsApp()
@@ -137,12 +140,12 @@ class JpAccessibilityService : AccessibilityService() {
             enterStep(startStep, 1800L)
         } else {
             val startStep = if (prefs.startInArchive) Step.OPEN_ARCHIVE else Step.SCAN_LIST
-            enterStep(startStep, 700L)
+            enterStep(startStep, 650L)
         }
 
         if (!heartbeatRunning) {
             heartbeatRunning = true
-            handler.postDelayed(heartbeatRunnable, 650L)
+            handler.postDelayed(heartbeatRunnable, 600L)
         }
         ServiceState.statusText = "Memulai..."
         ServiceState.notifyChanged()
@@ -162,12 +165,9 @@ class JpAccessibilityService : AccessibilityService() {
 
     fun blacklistCurrentChat() {
         val name = ServiceState.currentChatName.ifBlank { currentAdminName }
-        if (name.isBlank()) {
-            prefs.appendLog("Belum ada chat aktif untuk di-blacklist.")
-            return
-        }
+        if (name.isBlank()) return
         prefs.addToBlacklist(name)
-        prefs.appendLog("BLACKLIST: '$name' ditambahkan & dihapus dari daftar admin.")
+        prefs.appendLog("BLACKLIST: '$name'.")
         if (prefs.isRunning && step != Step.SCAN_LIST && step != Step.IDLE) {
             performGlobalAction(GLOBAL_ACTION_BACK)
             enterStep(Step.WAIT_BACK_TO_LIST, 900L)
@@ -189,6 +189,7 @@ class JpAccessibilityService : AccessibilityService() {
         lastChatSig = ""
         sawAnyJpInCurrentChat = false
         longPressTriedForProduct = false
+        searchTypedOnce = false
         activeBubble = null
         activeProductKey = ""
         forwardRetryCount = 0
@@ -198,7 +199,7 @@ class JpAccessibilityService : AccessibilityService() {
         val now = System.currentTimeMillis()
 
         if (prefs.getTodayForwards() >= prefs.maxDailyForwards) {
-            stopAutomation("Batas harian ${prefs.maxDailyForwards} fwd")
+            stopAutomation("Batas harian ${prefs.maxDailyForwards} aksi")
             return
         }
 
@@ -211,7 +212,7 @@ class JpAccessibilityService : AccessibilityService() {
             if (now >= ServiceState.restEndsAtMs) {
                 ServiceState.isResting = false
                 ServiceState.sessionStartedAtMs = now
-                prefs.appendLog("Istirahat selesai. Melanjutkan batch.")
+                prefs.appendLog("Istirahat selesai. Lanjut otomatis.")
                 ServiceState.statusText = "Lanjut scan..."
                 ServiceState.notifyChanged()
             } else {
@@ -228,7 +229,7 @@ class JpAccessibilityService : AccessibilityService() {
             if (activeMs >= intervalMs && step in setOf(Step.SCAN_LIST, Step.SCAN_CHAT_BUBBLES)) {
                 ServiceState.isResting = true
                 ServiceState.restEndsAtMs = now + (prefs.restDurationMin * 60_000L)
-                prefs.appendLog("Istirahat otomatis ${prefs.restDurationMin}m (tiap ${prefs.restIntervalMin}m aktif).")
+                prefs.appendLog("Istirahat otomatis ${prefs.restDurationMin}m.")
                 ServiceState.statusText = "Istirahat ${prefs.restDurationMin}m"
                 ServiceState.notifyChanged()
                 return
@@ -239,7 +240,7 @@ class JpAccessibilityService : AccessibilityService() {
 
         if (now < ServiceState.nextAllowedActionAtMs && step == Step.SCAN_CHAT_BUBBLES) {
             val remSec = ((ServiceState.nextAllowedActionAtMs - now) / 1000L).coerceAtLeast(1L)
-            ServiceState.statusText = "Jeda ${remSec}d · $currentAdminName"
+            ServiceState.statusText = "Jeda ${remSec}d · ${currentAdminName.take(14)}"
             ServiceState.notifyChanged()
             return
         }
@@ -249,7 +250,7 @@ class JpAccessibilityService : AccessibilityService() {
 
         if (pkg != "com.whatsapp" && pkg != "com.whatsapp.w4b") {
             if (notWaSinceMs == 0L) notWaSinceMs = now
-            ServiceState.statusText = "Menunggu WA..."
+            ServiceState.statusText = "Membuka WA..."
             ServiceState.notifyChanged()
             if (now - notWaSinceMs > 8000L) {
                 stopAutomation("Keluar dari WhatsApp")
@@ -275,31 +276,28 @@ class JpAccessibilityService : AccessibilityService() {
             Step.SCAN_LIST -> handleScanList(root, screen, screenW, screenH)
             Step.WAIT_CHAT_OPEN -> handleWaitChatOpen(root, screen, screenW, screenH)
             Step.SCAN_CHAT_BUBBLES -> handleScanChatBubbles(root, screen, screenW, screenH)
-            Step.WAIT_JP_PREFIX_SENT -> handleWaitJpPrefixSent(root, screen, screenW, screenH)
+            Step.WAIT_JP_PREFIX_SENT -> handleWaitJpPrefixSent(root, screen)
+            Step.WAIT_FALLBACK_TEXT_SENT -> handleWaitFallbackTextSent(root, screen)
             Step.WAIT_LONG_PRESS_MENU -> handleWaitLongPressMenu(root, screenH)
-            Step.WAIT_FORWARD_PICKER -> handleWaitForwardPicker(root, screen, screenH)
+            Step.WAIT_FORWARD_PICKER -> handleWaitForwardPicker(root, screen, screenW, screenH)
             Step.TYPE_FORWARD_SEARCH -> handleTypeForwardSearch(root, screenH)
-            Step.SELECT_FORWARD_TARGET -> handleSelectForwardTarget(root, screenH)
-            Step.CLICK_SEND_IN_PICKER -> handleClickSendInPicker(root, screen)
-            Step.VERIFY_AFTER_SEND -> handleVerifyAfterSend(root, screen)
+            Step.SELECT_FORWARD_TARGET -> handleSelectForwardTarget(root, screenW, screenH)
+            Step.CLICK_SEND_IN_PICKER -> handleClickSendInPicker(root, screen, screenW, screenH)
+            Step.VERIFY_AFTER_SEND -> handleVerifyAfterSend(root, screen, screenW, screenH)
             Step.WAIT_BACK_TO_LIST -> handleWaitBackToList(screen)
         }
     }
 
     private fun handleOpenArchive(root: AccessibilityNodeInfo, screen: WaScreenType, screenW: Int, screenH: Int) {
         if (screen != WaScreenType.CHAT_LIST) {
-            if (System.currentTimeMillis() - stepEnteredAtMs > 6000L) {
-                enterStep(Step.SCAN_LIST, 500L)
-            }
+            if (System.currentTimeMillis() - stepEnteredAtMs > 6000L) enterStep(Step.SCAN_LIST, 500L)
             return
         }
         val archiveRow = NodeFinder.findArchiveRow(root, screenH)
         if (archiveRow != null) {
             archiveRow.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            prefs.appendLog("Masuk ke folder Diarsipkan otomatis.")
-            listScrollCount = 0
-            listStuckCount = 0
-            lastListSig = ""
+            prefs.appendLog("Masuk Diarsipkan otomatis.")
+            listScrollCount = 0; listStuckCount = 0; lastListSig = ""
             enterStep(Step.SCAN_LIST, 1200L)
             return
         }
@@ -307,7 +305,6 @@ class JpAccessibilityService : AccessibilityService() {
             swipe(screenW * 0.5f, screenH * 0.35f, screenW * 0.5f, screenH * 0.78f, 350L)
             nextTickWaitUntilMs = System.currentTimeMillis() + 900L
         } else {
-            prefs.appendLog("Folder Diarsipkan tidak terlihat, lanjut scan layar saat ini.")
             enterStep(Step.SCAN_LIST, 400L)
         }
     }
@@ -319,7 +316,7 @@ class JpAccessibilityService : AccessibilityService() {
             return
         }
         if (screen != WaScreenType.CHAT_LIST) {
-            if (System.currentTimeMillis() - stepEnteredAtMs > 8000L) {
+            if (System.currentTimeMillis() - stepEnteredAtMs > 7000L) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 enterStep(Step.SCAN_LIST, 1000L)
             }
@@ -330,12 +327,12 @@ class JpAccessibilityService : AccessibilityService() {
         val rows = NodeFinder.findChatListItems(root, screenW, screenH, skipNames)
             .filter { !it.isArchiveRow }
 
+        // Tidak ada skip buyer! Semua chat yang belum selesai hari ini & tidak di-blacklist pasti dibuka & diproses.
         val targetRow = rows.firstOrNull { item ->
             when {
                 prefs.isBlacklisted(item.displayName) -> false
                 prefs.isAdminDoneToday(item.normalizedKey) -> false
                 prefs.skipGroupChats && item.isLikelyGroup -> false
-                prefs.isCachedNonAdmin(item.normalizedKey) -> false
                 else -> true
             }
         }
@@ -346,28 +343,19 @@ class JpAccessibilityService : AccessibilityService() {
             currentAdminName = targetRow.displayName
             currentAdminKey = targetRow.normalizedKey
             ServiceState.currentChatName = targetRow.displayName
-            ServiceState.statusText = "Cek: ${targetRow.displayName.take(18)}"
+            ServiceState.statusText = "Buka: ${targetRow.displayName.take(16)}"
             ServiceState.notifyChanged()
 
-            val clicked = tapAt(targetRow.bounds.centerX().toFloat(), targetRow.bounds.centerY().toFloat())
-            if (clicked) {
-                enterStep(Step.WAIT_CHAT_OPEN, 1200L)
-            } else {
-                nextTickWaitUntilMs = System.currentTimeMillis() + 800L
-            }
+            tapAt(targetRow.bounds.centerX().toFloat(), targetRow.bounds.centerY().toFloat())
+            enterStep(Step.WAIT_CHAT_OPEN, 1150L)
             return
         }
 
         val sig = NodeFinder.computeVisibleSnapshotSignature(root)
-        if (sig == lastListSig && sig.isNotEmpty()) {
-            listStuckCount++
-        } else {
-            lastListSig = sig
-            listStuckCount = 0
-        }
+        if (sig == lastListSig && sig.isNotEmpty()) listStuckCount++ else { lastListSig = sig; listStuckCount = 0 }
 
         if (listStuckCount >= 3 || listScrollCount >= prefs.maxScrollDownList) {
-            stopAutomation("Selesai scan daftar chat")
+            stopAutomation("Selesai 100% semua chat")
             return
         }
 
@@ -387,27 +375,21 @@ class JpAccessibilityService : AccessibilityService() {
                 ServiceState.currentChatName = headerName
             }
 
-            if (prefs.isBlacklisted(currentAdminName)) {
+            if (prefs.isBlacklisted(currentAdminName) || prefs.isAdminDoneToday(currentAdminKey)) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 enterStep(Step.WAIT_BACK_TO_LIST, 900L)
                 return
             }
 
             if (prefs.skipGroupChats && NodeFinder.isCurrentChatLikelyGroup(root, screenH)) {
-                prefs.markNonAdmin(currentAdminName)
+                prefs.markAdminDoneToday(currentAdminKey)
                 prefs.appendLog("Skip grup: '$currentAdminName'.")
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 enterStep(Step.WAIT_BACK_TO_LIST, 900L)
                 return
             }
 
-            if (prefs.isAdminDoneToday(currentAdminKey)) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                enterStep(Step.WAIT_BACK_TO_LIST, 900L)
-                return
-            }
-
-            enterStep(Step.SCAN_CHAT_BUBBLES, 600L)
+            enterStep(Step.SCAN_CHAT_BUBBLES, 550L)
             return
         }
 
@@ -427,12 +409,11 @@ class JpAccessibilityService : AccessibilityService() {
             return
         }
 
-        val keyCfg = prefs.buildKeyConfig()
         val candidates = NodeFinder.findJpBubbles(
             root = root,
             screenW = screenW,
             screenH = screenH,
-            keyConfig = keyCfg,
+            keyConfig = prefs.buildKeyConfig(),
             onlyOutgoing = prefs.onlyOutgoingBubbles
         )
 
@@ -448,7 +429,7 @@ class JpAccessibilityService : AccessibilityService() {
         if (nextBubble != null) {
             activeBubble = nextBubble
             activeProductKey = nextBubble.match.productKey
-            ServiceState.statusText = "Ketemu $activeProductKey · $currentAdminName"
+            ServiceState.statusText = "JP: $activeProductKey"
             ServiceState.notifyChanged()
 
             if (prefs.simulationMode) {
@@ -457,9 +438,7 @@ class JpAccessibilityService : AccessibilityService() {
                 val totalFwd = prefs.incrementTodayForwards()
                 val delaySec = randomDelaySec()
                 ServiceState.nextAllowedActionAtMs = System.currentTimeMillis() + (delaySec * 1000L)
-                val phoneTag = if (nextBubble.match.matchedPhone.isNotBlank()) "no:ok" else "tanpa-no"
-                prefs.appendLog("[SIMULASI] $currentAdminName -> $activeProductKey (${nextBubble.match.matchedSource}, $phoneTag, $totalFwd, jeda ${delaySec}d)")
-                ServiceState.notifyChanged()
+                prefs.appendLog("[SIMULASI] $currentAdminName -> FWD $activeProductKey ($totalFwd, jeda ${delaySec}d)")
                 return
             }
 
@@ -470,7 +449,7 @@ class JpAccessibilityService : AccessibilityService() {
                         putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, prefs.jpPrefixText)
                     }
                     composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-                    enterStep(Step.WAIT_JP_PREFIX_SENT, 500L)
+                    enterStep(Step.WAIT_JP_PREFIX_SENT, 450L)
                     return
                 }
             }
@@ -479,12 +458,13 @@ class JpAccessibilityService : AccessibilityService() {
             if (fwdBtn != null) {
                 val clicked = fwdBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 if (!clicked) {
-                    val r = android.graphics.Rect()
+                    val r = Rect()
                     fwdBtn.getBoundsInScreen(r)
                     tapAt(r.centerX().toFloat(), r.centerY().toFloat())
                 }
-                prefs.appendLog("Klik ↪ [$activeProductKey · ${nextBubble.match.matchedSource}] di '$currentAdminName'.")
+                prefs.appendLog("Klik ↪ [$activeProductKey] di '$currentAdminName'.")
                 forwardRetryCount = 0
+                searchTypedOnce = false
                 enterStep(Step.WAIT_FORWARD_PICKER, 1100L)
                 return
             }
@@ -495,46 +475,99 @@ class JpAccessibilityService : AccessibilityService() {
                     .coerceIn(screenW * 0.25f, screenW * 0.80f)
                 val safeY = (nextBubble.bubbleBounds.top + minOf(120f, nextBubble.bubbleBounds.height() * 0.35f))
                     .coerceIn(screenH * 0.20f, screenH * 0.78f)
-                prefs.appendLog("Ikon ↪ tidak terlihat, coba tekan-tahan [$activeProductKey]...")
                 longPressAt(safeX, safeY, 650L)
-                enterStep(Step.WAIT_LONG_PRESS_MENU, 1000L)
+                enterStep(Step.WAIT_LONG_PRESS_MENU, 950L)
                 return
             } else {
                 prefs.markProductDoneToday(currentAdminKey, activeProductKey)
-                prefs.appendLog("Skip [$activeProductKey] di '$currentAdminName' (tombol ↪ gagal).")
                 longPressTriedForProduct = false
-                nextTickWaitUntilMs = System.currentTimeMillis() + 600L
+                nextTickWaitUntilMs = System.currentTimeMillis() + 500L
                 return
             }
         }
 
         val sig = NodeFinder.computeVisibleSnapshotSignature(root)
-        if (sig == lastChatSig && sig.isNotEmpty()) {
-            chatStuckCount++
-        } else {
-            lastChatSig = sig
-            chatStuckCount = 0
-        }
+        if (sig == lastChatSig && sig.isNotEmpty()) chatStuckCount++ else { lastChatSig = sig; chatStuckCount = 0 }
 
-        val maxLookForUnknown = if (prefs.isKnownAdmin(currentAdminName) || sawAnyJpInCurrentChat) {
+        val maxLook = if (prefs.isKnownAdmin(currentAdminName) || sawAnyJpInCurrentChat) {
             prefs.maxScrollUpPerChat
         } else {
             minOf(2, prefs.maxScrollUpPerChat)
         }
 
-        if (chatStuckCount >= 2 || chatScrollUpCount >= maxLookForUnknown) {
+        if (chatStuckCount >= 2 || chatScrollUpCount >= maxLook) {
+            // TIDAK ADA JP / TIDAK OPEN JP -> JANGAN DILEWATIN! Kirim teks "bantu jp in"
+            if (!sawAnyJpInCurrentChat && prefs.sendFallbackText && !prefs.hasSentFallbackToday(currentAdminKey)) {
+                sendFallbackOrFinish(root)
+                return
+            }
             finishCurrentChatAndBack(wasAdmin = sawAnyJpInCurrentChat)
             return
         }
 
         chatScrollUpCount++
-        ServiceState.statusText = "Scroll chat ($chatScrollUpCount/$maxLookForUnknown)"
+        ServiceState.statusText = "Scan chat ($chatScrollUpCount/$maxLook)"
         ServiceState.notifyChanged()
         swipe(screenW * 0.5f, screenH * 0.28f, screenW * 0.5f, screenH * 0.78f, 420L)
-        nextTickWaitUntilMs = System.currentTimeMillis() + 1000L
+        nextTickWaitUntilMs = System.currentTimeMillis() + 950L
     }
 
-    private fun handleWaitJpPrefixSent(root: AccessibilityNodeInfo, screen: WaScreenType, screenW: Int, screenH: Int) {
+    private fun sendFallbackOrFinish(root: AccessibilityNodeInfo) {
+        val textToSend = prefs.fallbackText
+        if (prefs.simulationMode) {
+            prefs.markFallbackSentToday(currentAdminKey)
+            val total = prefs.incrementTodayForwards()
+            val delaySec = randomDelaySec()
+            ServiceState.nextAllowedActionAtMs = System.currentTimeMillis() + (delaySec * 1000L)
+            prefs.appendLog("[SIMULASI] $currentAdminName -> kirim '$textToSend' ($total, jeda ${delaySec}d)")
+            finishCurrentChatAndBack(wasAdmin = false)
+            return
+        }
+
+        val composer = NodeFinder.findMessageComposer(root)
+        if (composer != null) {
+            composer.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, textToSend)
+            }
+            val ok = composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            if (ok) {
+                ServiceState.statusText = "Kirim: $textToSend"
+                ServiceState.notifyChanged()
+                enterStep(Step.WAIT_FALLBACK_TEXT_SENT, 550L)
+                return
+            }
+        }
+        prefs.appendLog("Kolom chat tidak ketemu di '$currentAdminName', lanjut chat berikutnya.")
+        finishCurrentChatAndBack(wasAdmin = false)
+    }
+
+    private fun handleWaitFallbackTextSent(root: AccessibilityNodeInfo, screen: WaScreenType) {
+        if (screen != WaScreenType.CHAT_ROOM) {
+            finishCurrentChatAndBack(wasAdmin = false)
+            return
+        }
+        val sendBtn = NodeFinder.findSendButton(root)
+        if (sendBtn != null) {
+            sendBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            prefs.markFallbackSentToday(currentAdminKey)
+            val total = prefs.incrementTodayForwards()
+            val delaySec = randomDelaySec()
+            ServiceState.nextAllowedActionAtMs = System.currentTimeMillis() + (delaySec * 1000L)
+            prefs.appendLog("TERKIRIM '${prefs.fallbackText}' -> '$currentAdminName' ($total/${prefs.maxDailyForwards}, jeda ${delaySec}d)")
+            enterStep(Step.WAIT_BACK_TO_LIST, 950L)
+            prefs.markAdminDoneToday(currentAdminKey)
+            ServiceState.batchAdminsDone++
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            return
+        }
+        if (System.currentTimeMillis() - stepEnteredAtMs > 3000L) {
+            prefs.appendLog("Tombol Kirim teks tidak muncul di '$currentAdminName'.")
+            finishCurrentChatAndBack(wasAdmin = false)
+        }
+    }
+
+    private fun handleWaitJpPrefixSent(root: AccessibilityNodeInfo, screen: WaScreenType) {
         if (screen != WaScreenType.CHAT_ROOM) {
             enterStep(Step.SCAN_CHAT_BUBBLES, 600L)
             return
@@ -543,8 +576,8 @@ class JpAccessibilityService : AccessibilityService() {
         if (sendBtn != null) {
             sendBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             prefs.markJpSentToday(currentAdminKey)
-            prefs.appendLog("Kirim teks pembuka '${prefs.jpPrefixText}' ke '$currentAdminName'.")
-            enterStep(Step.SCAN_CHAT_BUBBLES, 1500L)
+            prefs.appendLog("Kirim pembuka '${prefs.jpPrefixText}' -> '$currentAdminName'.")
+            enterStep(Step.SCAN_CHAT_BUBBLES, 1300L)
         } else if (System.currentTimeMillis() - stepEnteredAtMs > 3000L) {
             prefs.markJpSentToday(currentAdminKey)
             enterStep(Step.SCAN_CHAT_BUBBLES, 500L)
@@ -555,7 +588,7 @@ class JpAccessibilityService : AccessibilityService() {
         val tbFwd = NodeFinder.findToolbarForwardButton(root, screenH)
         if (tbFwd != null) {
             tbFwd.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            prefs.appendLog("Klik tombol Teruskan di toolbar atas.")
+            searchTypedOnce = false
             enterStep(Step.WAIT_FORWARD_PICKER, 1100L)
             return
         }
@@ -565,18 +598,23 @@ class JpAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun handleWaitForwardPicker(root: AccessibilityNodeInfo, screen: WaScreenType, screenH: Int) {
+    private fun handleWaitForwardPicker(root: AccessibilityNodeInfo, screen: WaScreenType, screenW: Int, screenH: Int) {
         if (screen == WaScreenType.FORWARD_PICKER) {
-            val direct = NodeFinder.findTargetContactInPicker(root, currentAdminName, screenH)
+            val direct = NodeFinder.findTargetContactInPicker(root, currentAdminName, screenH, allowFirstSearchResultFallback = false)
             if (direct != null) {
-                direct.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                enterStep(Step.CLICK_SEND_IN_PICKER, 950L)
+                clickNodeOrTap(direct.first, direct.second)
+                enterStep(Step.CLICK_SEND_IN_PICKER, 900L)
                 return
             }
             val searchBtn = NodeFinder.findSearchButton(root, screenH)
             if (searchBtn != null) {
                 searchBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                enterStep(Step.TYPE_FORWARD_SEARCH, 850L)
+                enterStep(Step.TYPE_FORWARD_SEARCH, 800L)
+                return
+            }
+            val alreadyOpenSearch = NodeFinder.findSearchInput(root, screenH)
+            if (alreadyOpenSearch != null) {
+                enterStep(Step.TYPE_FORWARD_SEARCH, 300L)
                 return
             }
         }
@@ -587,7 +625,7 @@ class JpAccessibilityService : AccessibilityService() {
                 enterStep(Step.SCAN_CHAT_BUBBLES, 900L)
             } else {
                 prefs.markProductDoneToday(currentAdminKey, activeProductKey)
-                prefs.appendLog("Gagal masuk layar Teruskan di '$currentAdminName'.")
+                prefs.appendLog("Gagal buka layar Teruskan di '$currentAdminName'.")
                 enterStep(Step.SCAN_CHAT_BUBBLES, 900L)
             }
         }
@@ -600,11 +638,16 @@ class JpAccessibilityService : AccessibilityService() {
                 .replace("…", "")
                 .replace("...", "")
                 .trim()
+            searchInput.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, cleanQuery)
             }
             searchInput.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            enterStep(Step.SELECT_FORWARD_TARGET, 1100L)
+            searchTypedOnce = true
+            ServiceState.statusText = "Cari: ${cleanQuery.take(14)}"
+            ServiceState.notifyChanged()
+            // Beri waktu 1.2 detik agar hasil pencarian WA muncul & keyboard tidak nutup klik
+            enterStep(Step.SELECT_FORWARD_TARGET, 1200L)
             return
         }
         if (System.currentTimeMillis() - stepEnteredAtMs > 4000L) {
@@ -613,25 +656,43 @@ class JpAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun handleSelectForwardTarget(root: AccessibilityNodeInfo, screenH: Int) {
-        val matchNode = NodeFinder.findTargetContactInPicker(root, currentAdminName, screenH)
-        if (matchNode != null) {
-            matchNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            enterStep(Step.CLICK_SEND_IN_PICKER, 950L)
+    private fun handleSelectForwardTarget(root: AccessibilityNodeInfo, screenW: Int, screenH: Int) {
+        val elapsed = System.currentTimeMillis() - stepEnteredAtMs
+        // Tahap 1: cocokkan nama persis / prefix
+        val exactMatch = NodeFinder.findTargetContactInPicker(
+            root, currentAdminName, screenH, allowFirstSearchResultFallback = false
+        )
+        if (exactMatch != null) {
+            clickNodeOrTap(exactMatch.first, exactMatch.second)
+            prefs.appendLog("Pilih kontak '${currentAdminName}' di Teruskan.")
+            enterStep(Step.CLICK_SEND_IN_PICKER, 900L)
             return
         }
-        if (System.currentTimeMillis() - stepEnteredAtMs > 5000L) {
-            prefs.appendLog("Target '$currentAdminName' tidak ketemu di layar Teruskan (dibatalkan demi aman).")
+        // Tahap 2: jika setelah 1.4 dtk nama exact terpotong, ambil hasil pencarian teratas di bawah kolom search
+        if (searchTypedOnce && elapsed > 1400L) {
+            val topHit = NodeFinder.findTargetContactInPicker(
+                root, currentAdminName, screenH, allowFirstSearchResultFallback = true
+            )
+            if (topHit != null) {
+                clickNodeOrTap(topHit.first, topHit.second)
+                prefs.appendLog("Pilih hasil teratas untuk '$currentAdminName' di Teruskan.")
+                enterStep(Step.CLICK_SEND_IN_PICKER, 900L)
+                return
+            }
+        }
+        if (elapsed > 5200L) {
+            prefs.appendLog("Kontak '$currentAdminName' tidak ketemu di Teruskan.")
             prefs.markProductDoneToday(currentAdminKey, activeProductKey)
             performGlobalAction(GLOBAL_ACTION_BACK)
             enterStep(Step.SCAN_CHAT_BUBBLES, 1000L)
         }
     }
 
-    private fun handleClickSendInPicker(root: AccessibilityNodeInfo, screen: WaScreenType) {
-        val sendBtn = NodeFinder.findSendButton(root)
-        if (sendBtn != null) {
-            sendBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    private fun handleClickSendInPicker(root: AccessibilityNodeInfo, screen: WaScreenType, screenW: Int, screenH: Int) {
+        val sendPair = NodeFinder.findSendButtonWithBounds(root, screenW, screenH)
+        if (sendPair != null) {
+            clickNodeOrTap(sendPair.first, sendPair.second)
+            prefs.appendLog("Klik tombol Kirim forward -> '$currentAdminName'.")
             enterStep(Step.VERIFY_AFTER_SEND, 1300L)
             return
         }
@@ -639,22 +700,23 @@ class JpAccessibilityService : AccessibilityService() {
             recordForwardSuccess()
             return
         }
-        if (System.currentTimeMillis() - stepEnteredAtMs > 5000L) {
-            prefs.appendLog("Tombol Kirim tidak muncul untuk '$currentAdminName'.")
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            enterStep(Step.SCAN_CHAT_BUBBLES, 1000L)
+        // Fallback terakhir: ketuk posisi standar FAB Kirim hijau WA di pojok kanan bawah jika tombol belum terbaca node tree
+        if (System.currentTimeMillis() - stepEnteredAtMs > 2600L) {
+            tapAt(screenW * 0.88f, screenH * 0.90f)
+            enterStep(Step.VERIFY_AFTER_SEND, 1300L)
+            return
         }
     }
 
-    private fun handleVerifyAfterSend(root: AccessibilityNodeInfo, screen: WaScreenType) {
+    private fun handleVerifyAfterSend(root: AccessibilityNodeInfo, screen: WaScreenType, screenW: Int, screenH: Int) {
         if (screen != WaScreenType.CHAT_ROOM) {
-            val secondSend = NodeFinder.findSendButton(root)
+            val secondSend = NodeFinder.findSendButtonWithBounds(root, screenW, screenH)
             if (secondSend != null) {
-                secondSend.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                clickNodeOrTap(secondSend.first, secondSend.second)
                 nextTickWaitUntilMs = System.currentTimeMillis() + 1200L
                 return
             }
-            if (System.currentTimeMillis() - stepEnteredAtMs > 5000L) {
+            if (System.currentTimeMillis() - stepEnteredAtMs > 4500L) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             } else {
                 return
@@ -671,23 +733,19 @@ class JpAccessibilityService : AccessibilityService() {
         ServiceState.nextAllowedActionAtMs = System.currentTimeMillis() + (delaySec * 1000L)
         longPressTriedForProduct = false
         forwardRetryCount = 0
+        searchTypedOnce = false
         prefs.appendLog("SUKSES fwd [$activeProductKey] -> '$currentAdminName' ($total/${prefs.maxDailyForwards}, jeda ${delaySec}d)")
-        ServiceState.statusText = "Jeda ${delaySec}d · $currentAdminName"
+        ServiceState.statusText = "Jeda ${delaySec}d · ${currentAdminName.take(12)}"
         ServiceState.notifyChanged()
-        chatScrollUpCount = 0
-        chatStuckCount = 0
-        lastChatSig = ""
+        chatScrollUpCount = 0; chatStuckCount = 0; lastChatSig = ""
         enterStep(Step.SCAN_CHAT_BUBBLES, 800L)
     }
 
     private fun finishCurrentChatAndBack(wasAdmin: Boolean) {
+        prefs.markAdminDoneToday(currentAdminKey)
+        ServiceState.batchAdminsDone++
         if (wasAdmin) {
-            prefs.markAdminDoneToday(currentAdminKey)
-            ServiceState.batchAdminsDone++
             prefs.appendLog("Selesai admin '$currentAdminName' (${ServiceState.batchAdminsDone}/${prefs.batchAdminLimit}).")
-        } else {
-            prefs.markNonAdmin(currentAdminName)
-            prefs.appendLog("Bukan admin JP (skip): '$currentAdminName'.")
         }
         ServiceState.notifyChanged()
         performGlobalAction(GLOBAL_ACTION_BACK)
@@ -705,6 +763,13 @@ class JpAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun clickNodeOrTap(node: AccessibilityNodeInfo, bounds: Rect) {
+        val ok = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (!ok && bounds.width() > 0 && bounds.height() > 0) {
+            tapAt(bounds.centerX().toFloat(), bounds.centerY().toFloat())
+        }
+    }
+
     private fun randomDelaySec(): Int {
         val lo = prefs.minDelaySec
         val hi = prefs.maxDelaySec
@@ -719,7 +784,7 @@ class JpAccessibilityService : AccessibilityService() {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             startActivity(intent)
         } else {
-            prefs.appendLog("WhatsApp tidak ditemukan di perangkat!")
+            prefs.appendLog("WhatsApp tidak ditemukan!")
         }
     }
 
@@ -736,10 +801,7 @@ class JpAccessibilityService : AccessibilityService() {
     }
 
     private fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean {
-        val path = Path().apply {
-            moveTo(x1, y1)
-            lineTo(x2, y2)
-        }
+        val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
         return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }

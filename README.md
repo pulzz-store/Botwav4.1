@@ -1,22 +1,13 @@
-# Asisten JP v4.1 (`id.pulzzstore.asistenjp`)
+# Asisten JP v4.2 (`id.pulzzstore.asistenjp`)
 
-Aplikasi Android native (Kotlin, **100% offline tanpa izin `INTERNET`**) untuk auto-scan & reforward JP di WhatsApp (skala 100–200 admin).
+Versi **Full-Auto 100%** — sekali klik **Mulai**, tinggal, semua chat WhatsApp otomatis diproses sampai selesai.
 
-## Yang Diperbarui di v4.1
-1. **Nomor HP BUKAN lagi kunci wajib!**
-   - Admin yang melarang mencantumkan nomor tetap **LOLOS** otomatis selama cocok **kunci konten/produk** atau **penanda format admin**.
-   - Nomor HP hanya dipakai sebagai **sinyal tambahan (opsional)** — ada toggle *"Wajibkan nomor penjual"* yang default-nya **MATI**.
-2. **Dua Bagian Kunci Terpisah — Keduanya Bisa Diedit Bebas:**
-   - **Kartu 4 — Kunci Bawaan:** kunci produk `JASUN`, `SERBA_3K`, kunci merek toko, penanda format admin (tanpa blokir `rekber`), nomor opsional, dan blokir keras. Semuanya bisa diedit langsung, dimatikan dengan 1 centang, atau dikembalikan ke default lewat tombol **Reset**.
-   - **Kartu 5 — Kunci Editan Saya (Custom):** tambahkan produk custom (`NAMA=kata1, kata2` per baris), kunci konten umum, penanda format unik, nomor tambahan opsional, dan blokir keras custom tanpa perlu build ulang APK.
-3. **Anti Salah Deteksi Buyer:**
-   - Opsi *"Hanya ambil bubble kirimanku (kanan/hijau) saat scan WA"* aktif secara default agar tidak salah menangkap pesan pertanyaan masuk dari buyer/admin.
-   - Kata umum tunggal seperti `followers` saja dihapus dari kunci bawaan agar pertanyaan buyer (`"500 followers berapa?"`) tetap di-skip.
-4. **Uji Deteksi Langsung (Kartu 6):**
-   - Tombol **Uji** langsung membaca isi kolom Kunci Bawaan & Custom yang sedang kamu ketik (bahkan sebelum menekan Simpan), dilengkapi tombol preset **`Tanpa No`**, **`3K No-Telp`**, **`SEN17`**, dan **`Buyer`**.
-
-## Build APK dari HP (tanpa PC)
-1. Push isi `AsistenJP-Android-v4.1.zip` ke repositori GitHub (`pulzz-store/Botwav2` atau `pulzz-store/botwa`).
-2. Jalankan workflow **Build Asisten JP v4.1 APK** di tab **Actions**.
-3. Unduh artefak **`AsistenJP-v4.1-debug-apk`** (`AsistenJP-v4.1-debug.apk`).
-4. Jika saat memasang muncul bentrok tanda tangan dengan `v4.0` lama (karena debug keystore GitHub Actions baru tiap build), hapus `Asisten JP v4` lama dulu lalu pasang `v4.1`, kemudian aktifkan lagi Aksesibilitas (*Izinkan setelan terbatas*).
+## Perubahan Utama di v4.2
+1. **Fix Error Kompilasi `ProductMatcher.kt:74`:** `.ifBlank { continue }` sudah diganti `if (rawName.isBlank()) continue` (kompatibel penuh dengan Kotlin 1.9.24).
+2. **Fix Macet di Layar Teruskan (`Forward Picker`):**
+   - `NodeFinder.findTargetContactInPicker` sekarang mengabaikan kolom pencarian (`EditText`) dan mendukung *fallback* klik hasil pencarian teratas jika nama kontak terpotong (`…`).
+   - `NodeFinder.findSendButtonWithBounds` sekarang selalu pakai klik node **dan fallback tap koordinat** pada tombol Kirim hijau (termasuk fallback pojok kanan bawah jika node button tidak terbaca).
+3. **Tidak Ada Chat yang Dilewatin — Otomatis Kirim `"bantu jp in"`:**
+   - Chat buyer atau admin yang tidak punya/tidak open JP **tidak lagi di-skip**. Bot otomatis mengetik dan mengirim teks **`bantu jp in`** (bisa kamu edit langsung di Kartu 2), lalu lanjut ke chat berikutnya.
+4. **Mode Simulasi Default = MATI:**
+   - Begitu ditekan **Mulai**, bot langsung menggerakkan WhatsApp secara nyata.

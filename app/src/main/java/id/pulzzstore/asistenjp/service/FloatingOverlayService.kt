@@ -29,9 +29,9 @@ import id.pulzzstore.asistenjp.core.ServiceState
 class FloatingOverlayService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "asistenjp_v4_1_overlay_channel"
-        const val NOTIF_ID = 4101
-        const val ACTION_STOP = "id.pulzzstore.asistenjp.ACTION_STOP_OVERLAY_V4_1"
+        const val CHANNEL_ID = "asistenjp_v4_2_overlay_channel"
+        const val NOTIF_ID = 4201
+        const val ACTION_STOP = "id.pulzzstore.asistenjp.ACTION_STOP_OVERLAY_V4_2"
     }
 
     private lateinit var prefs: Prefs
@@ -78,12 +78,7 @@ class FloatingOverlayService : Service() {
     private fun startForegroundSafely() {
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIF_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
+            ServiceCompat.startForeground(this, NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIF_ID, notification)
         }
@@ -92,14 +87,9 @@ class FloatingOverlayService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notif_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = getString(R.string.notif_channel_desc)
-            }
-            val nm = getSystemService(NotificationManager::class.java)
-            nm?.createNotificationChannel(channel)
+                CHANNEL_ID, getString(R.string.notif_channel_name), NotificationManager.IMPORTANCE_LOW
+            ).apply { description = getString(R.string.notif_channel_desc) }
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
     }
 
@@ -132,35 +122,17 @@ class FloatingOverlayService : Service() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 18
-            y = 180
-        }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 180 }
         params = lp
 
-        var initX = 0
-        var initY = 0
-        var initTouchX = 0f
-        var initTouchY = 0f
-
+        var initX = 0; var initY = 0; var initTouchX = 0f; var initTouchY = 0f
         view.setOnTouchListener { _, event ->
             when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    initX = lp.x
-                    initY = lp.y
-                    initTouchX = event.rawX
-                    initTouchY = event.rawY
-                    true
-                }
+                MotionEvent.ACTION_DOWN -> { initX = lp.x; initY = lp.y; initTouchX = event.rawX; initTouchY = event.rawY; true }
                 MotionEvent.ACTION_MOVE -> {
                     lp.x = initX + (event.rawX - initTouchX).toInt()
                     lp.y = initY + (event.rawY - initTouchY).toInt()
@@ -174,25 +146,19 @@ class FloatingOverlayService : Service() {
         view.findViewById<TextView>(R.id.btnOverlayToggle).setOnClickListener {
             val svc = JpAccessibilityService.instance
             if (prefs.isRunning) {
-                if (svc != null) svc.stopAutomation("Dijeda dari overlay")
-                else prefs.isRunning = false
+                if (svc != null) svc.stopAutomation("Dijeda dari overlay") else prefs.isRunning = false
             } else {
-                if (svc != null) svc.startAutomation()
-                else {
-                    prefs.appendLog("Aktifkan Aksesibilitas dulu sebelum Mulai.")
+                if (svc != null) svc.startAutomation() else {
+                    prefs.appendLog("Aktifkan Aksesibilitas dulu.")
                     ServiceState.statusText = "Aksesibilitas off!"
                 }
             }
             ServiceState.notifyChanged()
         }
-
         view.findViewById<TextView>(R.id.btnOverlayBlacklist).setOnClickListener {
             JpAccessibilityService.instance?.blacklistCurrentChat()
         }
-
-        view.findViewById<TextView>(R.id.btnOverlayClose).setOnClickListener {
-            stopSelf()
-        }
+        view.findViewById<TextView>(R.id.btnOverlayClose).setOnClickListener { stopSelf() }
 
         runCatching { windowManager?.addView(view, lp) }
         updateOverlayUi()
@@ -205,11 +171,8 @@ class FloatingOverlayService : Service() {
         val shouldKeepOn = prefs.isRunning && prefs.keepScreenOn
         val hasFlag = (lp.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
         if (shouldKeepOn != hasFlag) {
-            lp.flags = if (shouldKeepOn) {
-                lp.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            } else {
-                lp.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
-            }
+            lp.flags = if (shouldKeepOn) lp.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            else lp.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
             runCatching { windowManager?.updateViewLayout(view, lp) }
         }
 
@@ -219,27 +182,11 @@ class FloatingOverlayService : Service() {
         val toggle = view.findViewById<TextView>(R.id.btnOverlayToggle)
 
         when {
-            ServiceState.emergencyReason.isNotBlank() -> {
-                dot.setBackgroundResource(R.drawable.bg_dot_red)
-                title.text = "STOP DARURAT"
-                toggle.text = "Mulai"
-            }
-            !prefs.isRunning -> {
-                dot.setBackgroundResource(R.drawable.bg_dot_slate)
-                title.text = "JP v4.1 · ${ServiceState.statusText.take(18)}"
-                toggle.text = "Mulai"
-            }
-            ServiceState.isResting || prefs.simulationMode -> {
-                dot.setBackgroundResource(R.drawable.bg_dot_amber)
-                title.text = ServiceState.statusText
-                toggle.text = "Jeda"
-            }
-            else -> {
-                dot.setBackgroundResource(R.drawable.bg_dot_emerald)
-                title.text = ServiceState.statusText
-                toggle.text = "Jeda"
-            }
+            ServiceState.emergencyReason.isNotBlank() -> { dot.setBackgroundResource(R.drawable.bg_dot_red); title.text = "STOP DARURAT"; toggle.text = "Mulai" }
+            !prefs.isRunning -> { dot.setBackgroundResource(R.drawable.bg_dot_slate); title.text = "JP v4.2 · ${ServiceState.statusText.take(18)}"; toggle.text = "Mulai" }
+            ServiceState.isResting || prefs.simulationMode -> { dot.setBackgroundResource(R.drawable.bg_dot_amber); title.text = ServiceState.statusText; toggle.text = "Jeda" }
+            else -> { dot.setBackgroundResource(R.drawable.bg_dot_emerald); title.text = ServiceState.statusText; toggle.text = "Jeda" }
         }
-        sub.text = "Batch ${ServiceState.batchAdminsDone}/${prefs.batchAdminLimit} · Fwd ${prefs.getTodayForwards()}/${prefs.maxDailyForwards}"
+        sub.text = "Batch ${ServiceState.batchAdminsDone}/${prefs.batchAdminLimit} · Aksi ${prefs.getTodayForwards()}/${prefs.maxDailyForwards}"
     }
 }

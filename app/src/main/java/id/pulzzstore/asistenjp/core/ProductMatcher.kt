@@ -5,7 +5,6 @@ import java.util.Locale
 
 object ProductMatcher {
 
-    // Raw triple-quoted Kotlin regex strings: zero illegal escape risk
     private val whitespaceRegex = Regex("""\s+""")
     private val nonDigitRegex = Regex("""\D+""")
     private val zeroWidthRegex = Regex("[\u200B-\u200D\uFEFF]")
@@ -104,41 +103,18 @@ object ProductMatcher {
         }
     }
 
-    /**
-     * Evaluasi pesan JP dengan nomor HP OPSIONAL (bukan syarat wajib!).
-     * Menggabungkan Kunci Bawaan + Kunci Editan Saya (Custom) sesuai toggle user.
-     */
     fun evaluate(rawText: String, cfg: KeyConfig): MatchResult {
         val clean = normalizeText(rawText)
         val cleanCompact = clean.replace(whitespaceRegex, "")
 
         if (clean.length < 15) {
-            return MatchResult(
-                matched = false,
-                productKey = "-",
-                matchedSource = "-",
-                matchedPhone = "",
-                matchedContentKeys = emptyList(),
-                matchedMarkers = emptyList(),
-                contentHash = "",
-                reason = "Teks terlalu pendek"
-            )
+            return MatchResult(false, "-", "-", "", emptyList(), emptyList(), "", "Teks terlalu pendek")
         }
 
         if (!cfg.useBuiltinKeys && !cfg.useCustomKeys) {
-            return MatchResult(
-                matched = false,
-                productKey = "-",
-                matchedSource = "-",
-                matchedPhone = "",
-                matchedContentKeys = emptyList(),
-                matchedMarkers = emptyList(),
-                contentHash = "",
-                reason = "Kunci Bawaan & Kunci Custom sama-sama nonaktif"
-            )
+            return MatchResult(false, "-", "-", "", emptyList(), emptyList(), "", "Kunci Bawaan & Custom nonaktif")
         }
 
-        // 1. Blokir keras (gabungan bawaan + custom sesuai toggle)
         val hardBlocked = buildList {
             if (cfg.useBuiltinKeys) addAll(cfg.builtinHardBlocked)
             if (cfg.useCustomKeys) addAll(cfg.customHardBlocked)
@@ -152,20 +128,10 @@ object ProductMatcher {
                 Regex("""\b""" + Regex.escape(b) + """\b""").containsMatchIn(clean)
             }
             if (hit) {
-                return MatchResult(
-                    matched = false,
-                    productKey = "-",
-                    matchedSource = "-",
-                    matchedPhone = "",
-                    matchedContentKeys = emptyList(),
-                    matchedMarkers = emptyList(),
-                    contentHash = "",
-                    reason = "Ditolak (blokir keras: $b)"
-                )
+                return MatchResult(false, "-", "-", "", emptyList(), emptyList(), "", "Ditolak (blokir keras: $b)")
             }
         }
 
-        // 2. Cek nomor penjual (OPSIONAL — hanya wajib jika user mencentang 'Wajibkan nomor penjual')
         val activePhones = buildList {
             if (cfg.useBuiltinKeys) addAll(cfg.builtinPhones)
             if (cfg.useCustomKeys) addAll(cfg.customPhones)
@@ -175,19 +141,9 @@ object ProductMatcher {
         val matchedPhone = phoneVariants.firstOrNull { digitsOnly.contains(it) }.orEmpty()
 
         if (cfg.requirePhone && matchedPhone.isEmpty()) {
-            return MatchResult(
-                matched = false,
-                productKey = "-",
-                matchedSource = "-",
-                matchedPhone = "",
-                matchedContentKeys = emptyList(),
-                matchedMarkers = emptyList(),
-                contentHash = "",
-                reason = "Opsi 'Wajib Nomor' aktif, nomor penjual tidak ada"
-            )
+            return MatchResult(false, "-", "-", "", emptyList(), emptyList(), "", "Opsi Wajib Nomor aktif, nomor tidak ada")
         }
 
-        // 3. Cek penanda format admin (bawaan & custom)
         val builtinMarkersHit = if (cfg.useBuiltinKeys) {
             cfg.builtinFormatMarkers.filter { matchPhrase(clean, cleanCompact, it) }
         } else emptyList()
@@ -196,7 +152,6 @@ object ProductMatcher {
         } else emptyList()
         val allMarkersHit = (builtinMarkersHit + customMarkersHit).distinctBy { normalizeText(it) }
 
-        // 4. Cek kunci konten/produk (Custom Produk, Custom Umum, Bawaan JASUN, Bawaan SERBA_3K, Merek Toko)
         val customProductHits = linkedMapOf<String, List<String>>()
         if (cfg.useCustomKeys) {
             for ((prodName, keys) in cfg.customProductRules) {
@@ -235,14 +190,7 @@ object ProductMatcher {
                 )
             )
 
-        // 5. Aturan lolos TANPA mewajibkan nomor HP:
-        //    A. Format admin + (kunci konten ATAU nomor penjual)
-        //    B. >= 2 penanda format admin (contoh format baru tanpa nomor & belum ada kunci produknya)
-        //    C. Kunci Custom user (langsung dipercaya, kecuali pertanyaan masuk 1-baris dari buyer)
-        //    D. >= 2 kunci konten bawaan (contoh caption produk murni tanpa header admin & tanpa nomor)
-        //    E. >= 1 kunci konten/toko bawaan + nomor penjual (opsional bonus)
-        //    F. >= 1 frasa panjang kunci bawaan (>= 3 kata atau >= 14 huruf) pada caption panjang (>= 60 karakter, bukan pertanyaan)
-        val hasStrongMultiWordBuiltin = (jasunHits + serbaHits + storeHits).any {
+        val hasStrongMultiWordBuiltin = allBuiltinContentList.any {
             val norm = normalizeText(it)
             val w = norm.split(" ").filter { tok -> tok.isNotBlank() }
             w.size >= 3 || norm.length >= 14
@@ -265,18 +213,12 @@ object ProductMatcher {
                     "Tidak cocok kunci produk maupun format JP"
             }
             return MatchResult(
-                matched = false,
-                productKey = "-",
-                matchedSource = "-",
-                matchedPhone = matchedPhone,
-                matchedContentKeys = (customContentHits + jasunHits + serbaHits + storeHits).take(4),
-                matchedMarkers = allMarkersHit.take(4),
-                contentHash = "",
-                reason = why
+                false, "-", "-", matchedPhone,
+                (customContentHits + jasunHits + serbaHits + storeHits).take(4),
+                allMarkersHit.take(4), "", why
             )
         }
 
-        // 6. Tentukan nama kunci produk (prioritaskan Custom Produk -> Bawaan SERBA_3K / JASUN -> Custom Umum -> Fallback JP_XXXXXX)
         val customTopProduct = customProductHits.maxByOrNull { it.value.size }?.key
         val productKey = when {
             customTopProduct != null -> customTopProduct
@@ -315,14 +257,9 @@ object ProductMatcher {
         }
 
         return MatchResult(
-            matched = true,
-            productKey = productKey,
-            matchedSource = sourceLabel,
-            matchedPhone = matchedPhone,
-            matchedContentKeys = contentSummary,
-            matchedMarkers = allMarkersHit.take(4),
-            contentHash = contentHash,
-            reason = "LOLOS [$productKey] · $sourceLabel · $phoneNote · $detail"
+            true, productKey, sourceLabel, matchedPhone,
+            contentSummary, allMarkersHit.take(4), contentHash,
+            "LOLOS [$productKey] · $sourceLabel · $phoneNote · $detail"
         )
     }
 

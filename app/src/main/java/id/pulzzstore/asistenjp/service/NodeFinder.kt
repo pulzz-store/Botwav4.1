@@ -59,14 +59,17 @@ object NodeFinder {
             }
         }
 
-        if (!hasEntry && topTexts.any {
+        val hasSearchSrc = allNodes.any { n ->
+            n.viewIdResourceName?.lowercase(Locale.ROOT)?.endsWith(":id/search_src_text") == true
+        }
+        if (!hasEntry && (hasSearchSrc || topTexts.any {
                 it.contains("teruskan ke") ||
                     it.contains("forward to") ||
                     it == "teruskan" ||
                     it == "forward" ||
                     it.contains("kirim ke") ||
                     it.contains("send to")
-            }
+            })
         ) {
             return WaScreenType.FORWARD_PICKER
         }
@@ -176,7 +179,6 @@ object NodeFinder {
                 val rowTexts = mutableListOf<String>()
                 collectTexts(row, rowTexts, 0, 14)
                 val subtitle = rowTexts.filter { it != name }.joinToString(" ")
-                // Cek grup akurat dilakukan di header CHAT_ROOM agar preview JP berisi ":" tidak salah di-skip!
                 val isGroup = subtitle.trimStart().startsWith("~ ")
                 val isArchive = key == "diarsipkan" || key == "archived"
                 if (!isArchive && skipNames.contains(key)) continue
@@ -256,7 +258,6 @@ object NodeFinder {
             val sig = "${r.top}|${txt.take(40)}"
             if (!seenTexts.add(sig)) continue
 
-            // Bubble keluar (kanan / hijau) di WA berada di sisi kanan layar
             val rightAligned = r.right > (screenW * 0.72).toInt() && r.left > (screenW * 0.12).toInt()
             if (onlyOutgoing && !rightAligned) continue
 
@@ -391,23 +392,98 @@ object NodeFinder {
         }
     }
 
-    fun findTargetContactInPicker(root: AccessibilityNodeInfo?, targetAdminName: String, screenH: Int): AccessibilityNodeInfo? {
+    /**
+     * Mengembalikan Pair(node, bounds) dari kontak target di layar Teruskan.
+     * Sengaja mengabaikan kotak pencarian (EditText) supaya tidak pernah salah klik search box sendiri!
+     */
+    fun findTargetContactInPicker(
+        root: AccessibilityNodeInfo?,
+        targetAdminName: String,
+        screenH: Int,
+        allowFirstSearchResultFallback: Boolean = false
+    ): Pair<AccessibilityNodeInfo, Rect>? {
         if (root == null) return null
         val all = mutableListOf<AccessibilityNodeInfo>()
-        collectNodes(root, all, 0, 260)
+        collectNodes(root, all, 0, 280)
 
         val candidates = all.mapNotNull { n ->
+            val cls = n.className?.toString().orEmpty()
+            if (cls.endsWith("EditText")) return@mapNotNull null
+            val id = n.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
+            if (id.contains("search_src_text")) return@mapNotNull null
+
             val txt = n.text?.toString()?.trim().orEmpty()
             if (txt.isBlank()) return@mapNotNull null
             val r = Rect()
             n.getBoundsInScreen(r)
-            if (r.top < screenH * 0.12 || r.bottom > screenH * 0.90) return@mapNotNull null
+            if (r.top < screenH * 0.14 || r.bottom > screenH * 0.90) return@mapNotNull null
             if (!ProductMatcher.chatNamesMatch(targetAdminName, txt)) return@mapNotNull null
-            val clickNode = findClickableAncestor(n, 4) ?: return@mapNotNull null
+            val clickNode = findClickableAncestor(n, 4) ?: n
+            val cr = Rect()
+            clickNode.getBoundsInScreen(cr)
             val exactBonus = if (ProductMatcher.normalizeChatKey(txt) == ProductMatcher.normalizeChatKey(targetAdminName)) 0 else 1
-            Pair(exactBonus, clickNode)
+            Triple(exactBonus, clickNode, cr)
         }
-        return candidates.minByOrNull { it.first }?.second
+        candidates.minByOrNull { it.first }?.let { return Pair(it.second, it.third) }
+
+        if (allowFirstSearchResultFallback) {
+            val ignoreHeaders = setOf(
+                "sering dihubungi", "frequently contacted",
+                "chat terkini", "recent chats",
+                "kontak lain", "other contacts",
+                "hasil pencarian", "search results",
+                "tidak ada hasil", "no results"
+            )
+            val firstRow = all.mapNotNull { n ->
+                val cls = n.className?.toString().orEmpty()
+                if (cls.endsWith("EditText")) return@mapNotNull null
+                val id = n.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
+                if (id.contains("search")) return@mapNotNull null
+                val txt = n.text?.toString()?.trim().orEmpty()
+                val low = txt.lowercase(Locale.ROOT)
+                if (txt.length < 2 || low in ignoreHeaders) return@mapNotNull null
+                val r = Rect()
+                n.getBoundsInScreen(r)
+                if (r.top < screenH * 0.16 || r.bottom > screenH * 0.85 || r.height() < 20) return@mapNotNull null
+                val clickNode = findClickableAncestor(n, 4) ?: return@mapNotNull null
+                val cr = Rect()
+                clickNode.getBoundsInScreen(cr)
+                if (cr.height() in 60..240) Pair(cr.top, Pair(clickNode, cr)) else null
+            }.minByOrNull { it.first }
+            if (firstRow != null) return firstRow.second
+        }
+
+        return null
+    }
+
+    /**
+     * Cari tombol Kirim (pesawat kertas / FAB hijau) baik dengan ID, contentDescription, maupun posisi kanan-bawah!
+     */
+    fun findSendButtonWithBounds(root: AccessibilityNodeInfo?, screenW: Int, screenH: Int): Pair<AccessibilityNodeInfo, Rect>? {
+        if (root == null) return null
+        val all = mutableListOf<AccessibilityNodeInfo>()
+        collectNodes(root, all, 0, 260)
+
+        for (n in all) {
+            val id = n.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
+            val desc = n.contentDescription?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            if (id.endsWith(":id/send") ||
+                id.contains("send_btn") ||
+                id.endsWith(":id/fab") ||
+                desc == "kirim" ||
+                desc == "send" ||
+                desc.contains("kirim ke") ||
+                desc.contains("send to")
+            ) {
+                val clickNode = findClickableAncestor(n, 2) ?: n
+                val r = Rect()
+                clickNode.getBoundsInScreen(r)
+                if (r.width() > 20 && r.height() > 20 && r.centerX() > screenW * 0.55f && r.centerY() > screenH * 0.50f) {
+                    return Pair(clickNode, r)
+                }
+            }
+        }
+        return null
     }
 
     fun findSendButton(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
@@ -417,7 +493,7 @@ object NodeFinder {
         for (n in all) {
             val id = n.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
             val desc = n.contentDescription?.toString()?.lowercase(Locale.ROOT).orEmpty()
-            if (id.endsWith(":id/send") || desc == "kirim" || desc == "send" || desc.contains("kirim ke")) {
+            if (id.endsWith(":id/send") || desc == "kirim" || desc == "send" || desc.contains("kirim ke") || desc.contains("send to")) {
                 return findClickableAncestor(n, 2) ?: n
             }
         }
@@ -455,12 +531,7 @@ object NodeFinder {
         return texts.take(25).joinToString("|") { it.take(24) }
     }
 
-    private fun collectNodes(
-        node: AccessibilityNodeInfo?,
-        out: MutableList<AccessibilityNodeInfo>,
-        depth: Int,
-        limit: Int
-    ) {
+    private fun collectNodes(node: AccessibilityNodeInfo?, out: MutableList<AccessibilityNodeInfo>, depth: Int, limit: Int) {
         if (node == null || depth > 20 || out.size >= limit) return
         out.add(node)
         for (i in 0 until node.childCount) {
@@ -469,12 +540,7 @@ object NodeFinder {
         }
     }
 
-    private fun collectTexts(
-        node: AccessibilityNodeInfo?,
-        out: MutableList<String>,
-        depth: Int,
-        limit: Int
-    ) {
+    private fun collectTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int, limit: Int) {
         if (node == null || depth > 14 || out.size >= limit) return
         val txt = node.text?.toString()?.trim()
         if (!txt.isNullOrBlank()) out.add(txt)

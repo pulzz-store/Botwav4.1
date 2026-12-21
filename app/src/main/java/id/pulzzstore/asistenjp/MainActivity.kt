@@ -36,6 +36,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLiveStatus: TextView
 
     private lateinit var cbSimulationMode: CheckBox
+    private lateinit var cbSendFallbackText: CheckBox
+    private lateinit var etFallbackText: EditText
     private lateinit var cbStartInArchive: CheckBox
     private lateinit var cbUseCurrentScreen: CheckBox
     private lateinit var cbSkipGroups: CheckBox
@@ -49,7 +51,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvKnownAdmins: TextView
     private lateinit var etBlacklist: EditText
 
-    // Card 4: Kunci Bawaan
     private lateinit var cbUseBuiltinKeys: CheckBox
     private lateinit var cbRequirePhone: CheckBox
     private lateinit var etBuiltinJasun: EditText
@@ -59,7 +60,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etBuiltinPhones: EditText
     private lateinit var etBuiltinHardBlocked: EditText
 
-    // Card 5: Kunci Editan Saya (Custom)
     private lateinit var cbUseCustomKeys: CheckBox
     private lateinit var etCustomProductRules: EditText
     private lateinit var etCustomContentKeys: EditText
@@ -67,11 +67,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etCustomPhones: EditText
     private lateinit var etCustomHardBlocked: EditText
 
-    // Card 6: Uji
     private lateinit var etSampleMessage: EditText
     private lateinit var tvMatchResult: TextView
 
-    // Card 7 & 8
     private lateinit var etJpPrefixText: EditText
     private lateinit var etBatchLimit: EditText
     private lateinit var etMaxDailyForwards: EditText
@@ -81,7 +79,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etRestDuration: EditText
     private lateinit var etMaxScrollUp: EditText
     private lateinit var etMaxProducts: EditText
-    private lateinit var etCacheDays: EditText
     private lateinit var tvLogs: TextView
 
     private val stateListener: () -> Unit = {
@@ -117,6 +114,8 @@ class MainActivity : AppCompatActivity() {
         tvLiveStatus = findViewById(R.id.tvLiveStatus)
 
         cbSimulationMode = findViewById(R.id.cbSimulationMode)
+        cbSendFallbackText = findViewById(R.id.cbSendFallbackText)
+        etFallbackText = findViewById(R.id.etFallbackText)
         cbStartInArchive = findViewById(R.id.cbStartInArchive)
         cbUseCurrentScreen = findViewById(R.id.cbUseCurrentScreen)
         cbSkipGroups = findViewById(R.id.cbSkipGroups)
@@ -158,12 +157,13 @@ class MainActivity : AppCompatActivity() {
         etRestDuration = findViewById(R.id.etRestDuration)
         etMaxScrollUp = findViewById(R.id.etMaxScrollUp)
         etMaxProducts = findViewById(R.id.etMaxProducts)
-        etCacheDays = findViewById(R.id.etCacheDays)
         tvLogs = findViewById(R.id.tvLogs)
     }
 
     private fun loadFields() {
         cbSimulationMode.isChecked = prefs.simulationMode
+        cbSendFallbackText.isChecked = prefs.sendFallbackText
+        etFallbackText.setText(prefs.fallbackText)
         cbStartInArchive.isChecked = prefs.startInArchive
         cbUseCurrentScreen.isChecked = prefs.useCurrentScreen
         cbSkipGroups.isChecked = prefs.skipGroupChats
@@ -198,7 +198,6 @@ class MainActivity : AppCompatActivity() {
         etRestDuration.setText(prefs.restDurationMin.toString())
         etMaxScrollUp.setText(prefs.maxScrollUpPerChat.toString())
         etMaxProducts.setText(prefs.maxProductsPerAdmin.toString())
-        etCacheDays.setText(prefs.nonAdminCacheDays.toString())
     }
 
     @SuppressLint("BatteryLife")
@@ -213,35 +212,21 @@ class MainActivity : AppCompatActivity() {
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             if (!pm.isIgnoringBatteryOptimizations(packageName)) {
                 runCatching {
-                    startActivity(
-                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                            data = Uri.parse("package:$packageName")
-                        }
-                    )
-                }.onFailure {
-                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }
-            } else {
-                Toast.makeText(this, "Sudah tanpa pembatasan baterai.", Toast.LENGTH_SHORT).show()
-            }
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply { data = Uri.parse("package:$packageName") })
+                }.onFailure { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            } else Toast.makeText(this, "Sudah tanpa pembatasan baterai.", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.btnRequestNotif).setOnClickListener {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED
-                ) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 201)
                 }
             }
             refreshUi()
-            Toast.makeText(this, "Status izin diperbarui.", Toast.LENGTH_SHORT).show()
         }
 
-        cbSimulationMode.setOnCheckedChangeListener { _, checked ->
-            prefs.simulationMode = checked
-            prefs.appendLog("Mode: ${if (checked) "Simulasi (aman)" else "Aktif (real forward)"}.")
-            refreshUi()
-        }
+        cbSimulationMode.setOnCheckedChangeListener { _, checked -> prefs.simulationMode = checked; refreshUi() }
+        cbSendFallbackText.setOnCheckedChangeListener { _, checked -> prefs.sendFallbackText = checked; refreshUi() }
         cbStartInArchive.setOnCheckedChangeListener { _, checked -> prefs.startInArchive = checked }
         cbUseCurrentScreen.setOnCheckedChangeListener { _, checked -> prefs.useCurrentScreen = checked }
         cbSkipGroups.setOnCheckedChangeListener { _, checked -> prefs.skipGroupChats = checked }
@@ -249,21 +234,13 @@ class MainActivity : AppCompatActivity() {
         cbSendJpPrefix.setOnCheckedChangeListener { _, checked -> prefs.sendJpPrefix = checked }
         cbKeepScreenOn.setOnCheckedChangeListener { _, checked -> prefs.keepScreenOn = checked }
 
-        cbUseBuiltinKeys.setOnCheckedChangeListener { _, checked ->
-            prefs.useBuiltinKeys = checked
-            refreshUi()
-        }
-        cbRequirePhone.setOnCheckedChangeListener { _, checked ->
-            prefs.requirePhone = checked
-            prefs.appendLog(if (checked) "Opsi nomor: WAJIB." else "Opsi nomor: OPSIONAL (format tanpa nomor lolos).")
-            refreshUi()
-        }
-        cbUseCustomKeys.setOnCheckedChangeListener { _, checked ->
-            prefs.useCustomKeys = checked
-            refreshUi()
-        }
+        cbUseBuiltinKeys.setOnCheckedChangeListener { _, checked -> prefs.useBuiltinKeys = checked; refreshUi() }
+        cbRequirePhone.setOnCheckedChangeListener { _, checked -> prefs.requirePhone = checked; refreshUi() }
+        cbUseCustomKeys.setOnCheckedChangeListener { _, checked -> prefs.useCustomKeys = checked; refreshUi() }
 
         btnToggleRun.setOnClickListener {
+            // Selalu simpan teks fallback terbaru saat user tekan Mulai
+            prefs.fallbackText = etFallbackText.text.toString()
             if (!isAccessibilityEnabled()) {
                 Toast.makeText(this, "Aktifkan Izin Aksesibilitas dulu.", Toast.LENGTH_SHORT).show()
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -277,18 +254,14 @@ class MainActivity : AppCompatActivity() {
                 svc?.stopAutomation("Dijeda manual")
                 if (svc == null) prefs.isRunning = false
             } else {
-                if (svc != null) {
-                    svc.startAutomation()
-                } else {
-                    Toast.makeText(this, "Tunggu sebentar layanan Aksesibilitas siap...", Toast.LENGTH_SHORT).show()
-                }
+                if (svc != null) svc.startAutomation()
+                else Toast.makeText(this, "Tunggu sebentar layanan Aksesibilitas siap...", Toast.LENGTH_SHORT).show()
             }
             refreshUi()
         }
 
         btnToggleOverlay.setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Aktifkan izin Overlay dulu.", Toast.LENGTH_SHORT).show()
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 return@setOnClickListener
             }
@@ -300,18 +273,18 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnResetToday).setOnClickListener {
             prefs.resetTodayCheckpoint()
             ServiceState.batchAdminsDone = 0
-            prefs.appendLog("Checkpoint hari ini direset (siap ulang dari atas).")
+            prefs.appendLog("Checkpoint hari ini direset.")
             ServiceState.notifyChanged()
             refreshUi()
         }
 
-        findViewById<Button>(R.id.btnClearNonAdmin).setOnClickListener {
-            prefs.clearNonAdminCache()
-            prefs.appendLog("Cache buyer di-skip dihapus.")
+        findViewById<Button>(R.id.btnClearLogsTop).setOnClickListener {
+            prefs.fallbackText = etFallbackText.text.toString()
+            prefs.blacklistCsv = etBlacklist.text.toString()
+            Toast.makeText(this, "Teks fallback & blacklist disimpan.", Toast.LENGTH_SHORT).show()
             refreshUi()
         }
 
-        // Card 4: Kunci Bawaan buttons
         findViewById<Button>(R.id.btnSaveBuiltin).setOnClickListener {
             prefs.useBuiltinKeys = cbUseBuiltinKeys.isChecked
             prefs.requirePhone = cbRequirePhone.isChecked
@@ -321,7 +294,6 @@ class MainActivity : AppCompatActivity() {
             prefs.builtinFormatMarkersCsv = etBuiltinFormatMarkers.text.toString()
             prefs.builtinPhonesCsv = etBuiltinPhones.text.toString()
             prefs.builtinHardBlockedCsv = etBuiltinHardBlocked.text.toString()
-            prefs.appendLog("Kunci Bawaan disimpan (nomor ${if (prefs.requirePhone) "WAJIB" else "OPSIONAL"}).")
             Toast.makeText(this, "Kunci Bawaan disimpan.", Toast.LENGTH_SHORT).show()
             refreshUi()
         }
@@ -329,12 +301,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnResetBuiltin).setOnClickListener {
             prefs.resetBuiltinKeys()
             loadFields()
-            prefs.appendLog("Kunci Bawaan direset ke setelan awal (nomor opsional).")
-            Toast.makeText(this, "Kunci Bawaan dikembalikan ke default.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Kunci Bawaan direset.", Toast.LENGTH_SHORT).show()
             refreshUi()
         }
 
-        // Card 5: Kunci Editan Saya (Custom) buttons
         findViewById<Button>(R.id.btnSaveCustom).setOnClickListener {
             prefs.useCustomKeys = cbUseCustomKeys.isChecked
             prefs.customProductRulesText = etCustomProductRules.text.toString()
@@ -342,9 +312,6 @@ class MainActivity : AppCompatActivity() {
             prefs.customFormatMarkersCsv = etCustomFormatMarkers.text.toString()
             prefs.customPhonesCsv = etCustomPhones.text.toString()
             prefs.customHardBlockedCsv = etCustomHardBlocked.text.toString()
-            val ruleCount = ProductMatcher.parseCustomProductRules(prefs.customProductRulesText).size
-            val keyCount = prefs.csvToList(prefs.customContentKeysCsv).size
-            prefs.appendLog("Kunci Custom disimpan ($ruleCount produk custom, $keyCount kunci umum).")
             Toast.makeText(this, "Kunci Custom disimpan.", Toast.LENGTH_SHORT).show()
             refreshUi()
         }
@@ -352,45 +319,29 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnClearCustom).setOnClickListener {
             prefs.clearCustomKeys()
             loadFields()
-            prefs.appendLog("Semua Kunci Custom dikosongkan.")
             Toast.makeText(this, "Kunci Custom dikosongkan.", Toast.LENGTH_SHORT).show()
             refreshUi()
         }
 
-        // Card 6: Uji Deteksi Presets
         findViewById<Button>(R.id.btnPresetNoPhoneKeyy).setOnClickListener {
-            etSampleMessage.setText(
-                "JASA JUAL AKUN BY KEYY STORE RIELL\n[ BUKAN AKUN ADMIN - TITIPAN MEMBER ]\nMC / REKBER : KEYY STORE RIELL\nNama SELLER : pulzzstore\nHARGA : HARGA MULAI DARI 5K AJA\nSPEK : SUNTIK IG, TT, SALURAN WA, DAN SOSMED LAINNYA\nLOG : PROSES SUPER KILAT & 100% AMAN (NO PASSWORD)\nWAJIB REKBER ADMIN KEYY STORE RIELL\nNO REKBER = AUTO SCAM"
-            )
+            etSampleMessage.setText("JASA JUAL AKUN BY KEYY STORE RIELL\n[ BUKAN AKUN ADMIN - TITIPAN MEMBER ]\nMC / REKBER : KEYY STORE RIELL\nNama SELLER : pulzzstore\nHARGA : HARGA MULAI DARI 5K AJA\nSPEK : SUNTIK IG, TT, SALURAN WA, DAN SOSMED LAINNYA\nLOG : PROSES SUPER KILAT & 100% AMAN (NO PASSWORD)\nWAJIB REKBER ADMIN KEYY STORE RIELL")
             runMatcherTest()
         }
-
         findViewById<Button>(R.id.btnPresetNoPhone3k).setOnClickListener {
-            etSampleMessage.setText(
-                "FORMAT SELL ADMIN KETAT\n(BUKAN STOK ADMIN)\nAKUN : APK X JASA LOGO SERBA 3K\nSPEK :\n• APK JASUN 3K\n• APK NOKOS 3K\n• APK QR NO KTP 3K\n• APK PIXLEB PREMIUM 3K\nHARGA : SERBA 3K\nMINAT? CHAT ADMIN (DILARANG CANTUMKAN NOMOR)"
-            )
+            etSampleMessage.setText("FORMAT SELL ADMIN KETAT\n(BUKAN STOK ADMIN)\nAKUN : APK X JASA LOGO SERBA 3K\nSPEK : APK JASUN 3K, APK NOKOS 3K, APK QR NO KTP 3K\nHARGA : SERBA 3K")
             runMatcherTest()
         }
-
         findViewById<Button>(R.id.btnPresetSen17).setOnClickListener {
-            etSampleMessage.setText(
-                "FORMAT JP/JASPOST AKUN SEN17 STORE\nBUKAN AKUN ADMIN\nNEED/JUAL : JUAL\nAKUN : JASA SUNTIK SOSMED KUALITAS PREMIUM\nSPEK : SUNTIK IG, TT, SALURAN WA, DAN SOSMED LAINNYA\nHARGA : HARGA MULAI DARI 5K AJA\nMC : [SEN17 STORE]\nNOMER: 087869293876"
-            )
+            etSampleMessage.setText("FORMAT JP/JASPOST AKUN SEN17 STORE\nBUKAN AKUN ADMIN\nAKUN : JASA SUNTIK SOSMED\nSPEK : SUNTIK IG, TT, SALURAN WA\nNOMER: 087869293876")
             runMatcherTest()
         }
-
         findViewById<Button>(R.id.btnPresetBuyer).setOnClickListener {
             etSampleMessage.setText("Bang mau tanya masih ready? Berapa harga 500 followers?")
             runMatcherTest()
         }
-
         findViewById<Button>(R.id.btnTestMatch).setOnClickListener { runMatcherTest() }
         findViewById<Button>(R.id.btnSaveSettings).setOnClickListener { saveBatchAndTiming() }
-
-        findViewById<TextView>(R.id.btnClearLogs).setOnClickListener {
-            prefs.clearLogs()
-            refreshUi()
-        }
+        findViewById<TextView>(R.id.btnClearLogs).setOnClickListener { prefs.clearLogs(); refreshUi() }
     }
 
     private fun readLiveKeyConfigFromUi(): KeyConfig = KeyConfig(
@@ -413,27 +364,23 @@ class MainActivity : AppCompatActivity() {
     private fun runMatcherTest() {
         val sample = etSampleMessage.text?.toString().orEmpty()
         val res = ProductMatcher.evaluate(sample, readLiveKeyConfigFromUi())
-        val badge = if (res.matched) "LOLOS" else "SKIP"
-        val phoneInfo = if (res.matchedPhone.isNotBlank()) res.matchedPhone else "tidak ada (tidak wajib)"
-        tvMatchResult.text =
-            "Hasil: $badge\nProduk: ${res.productKey} · Sumber: ${res.matchedSource}\nNomor: $phoneInfo\nKeterangan: ${res.reason}"
+        val badge = if (res.matched) "LOLOS (FORWARD)" else "KIRIM '${prefs.fallbackText}'"
+        tvMatchResult.text = "Hasil: $badge\nProduk: ${res.productKey} · Sumber: ${res.matchedSource}\nKeterangan: ${res.reason}"
     }
 
     private fun saveBatchAndTiming() {
+        prefs.fallbackText = etFallbackText.text.toString()
         prefs.blacklistCsv = etBlacklist.text.toString()
         prefs.jpPrefixText = etJpPrefixText.text.toString()
-        prefs.batchAdminLimit = etBatchLimit.text.toString().toIntOrNull() ?: 40
+        prefs.batchAdminLimit = etBatchLimit.text.toString().toIntOrNull() ?: 150
         prefs.maxDailyForwards = etMaxDailyForwards.text.toString().toIntOrNull() ?: 400
         prefs.minDelaySec = etMinDelay.text.toString().toIntOrNull() ?: 8
         prefs.maxDelaySec = etMaxDelay.text.toString().toIntOrNull() ?: 15
         prefs.restIntervalMin = etRestInterval.text.toString().toIntOrNull() ?: 10
         prefs.restDurationMin = etRestDuration.text.toString().toIntOrNull() ?: 3
-        prefs.maxScrollUpPerChat = etMaxScrollUp.text.toString().toIntOrNull() ?: 6
+        prefs.maxScrollUpPerChat = etMaxScrollUp.text.toString().toIntOrNull() ?: 5
         prefs.maxProductsPerAdmin = etMaxProducts.text.toString().toIntOrNull() ?: 3
-        prefs.nonAdminCacheDays = etCacheDays.text.toString().toIntOrNull() ?: 7
-
         loadFields()
-        prefs.appendLog("Pengaturan disimpan (Batch ${prefs.batchAdminLimit}, Fwd maks ${prefs.maxDailyForwards}, Jeda ${prefs.minDelaySec}-${prefs.maxDelaySec}d).")
         Toast.makeText(this, "Pengaturan disimpan.", Toast.LENGTH_SHORT).show()
         refreshUi()
     }
@@ -452,22 +399,16 @@ class MainActivity : AppCompatActivity() {
         updateBadge(badgeBattery, batteryOk, "AMAN", "BATAS")
         updateBadge(badgeNotif, notifOk, "AKTIF", "BELUM")
 
-        val modeLabel = if (prefs.simulationMode) "Simulasi" else "Aktif"
-        val phoneLabel = if (prefs.requirePhone) "Wajib No" else "No Opsional"
-        tvLiveStatus.text =
-            "Status: ${ServiceState.statusText} ($modeLabel · $phoneLabel)\nBatch sesi: ${ServiceState.batchAdminsDone}/${prefs.batchAdminLimit} · Admin hari ini: ${prefs.getAdminsDoneTodayCount()} · Fwd: ${prefs.getTodayForwards()}/${prefs.maxDailyForwards}"
+        val modeLabel = if (prefs.simulationMode) "Simulasi" else "FULL-AUTO"
+        tvLiveStatus.text = "Status: ${ServiceState.statusText} ($modeLabel)\nBatch: ${ServiceState.batchAdminsDone}/${prefs.batchAdminLimit} · Selesai hari ini: ${prefs.getAdminsDoneTodayCount()} · Total aksi: ${prefs.getTodayForwards()}/${prefs.maxDailyForwards}"
 
         val admins = prefs.getKnownAdmins()
         val blCount = prefs.csvToList(prefs.blacklistCsv).size
-        tvStatsSummary.text = "Admin: ${admins.size} · Buyer di-skip: ${prefs.getNonAdminCacheCount()} · Blacklist: $blCount"
-        tvKnownAdmins.text = if (admins.isEmpty()) {
-            "Belum ada admin terdeteksi. Saat Mulai berjalan, bot otomatis mencatat semua admin JP."
-        } else {
-            admins.take(40).joinToString("\n") { a ->
-                val done = if (prefs.isAdminDoneToday(a.key)) "✓" else "·"
-                val prod = a.products.joinToString(",").ifBlank { "-" }
-                "$done ${a.displayName} [$prod] (${a.totalForwards}x)"
-            }
+        tvStatsSummary.text = "Admin JP: ${admins.size} · Selesai hari ini: ${prefs.getAdminsDoneTodayCount()} · Blacklist: $blCount"
+        tvKnownAdmins.text = if (admins.isEmpty()) "Belum ada admin terdeteksi."
+        else admins.take(40).joinToString("\n") { a ->
+            val done = if (prefs.isAdminDoneToday(a.key)) "✓" else "·"
+            "$done ${a.displayName} [${a.products.joinToString(",").ifBlank { "-" }}] (${a.totalForwards}x)"
         }
 
         btnToggleRun.text = if (prefs.isRunning) "Jeda" else "Mulai"

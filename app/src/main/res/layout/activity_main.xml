@@ -11,7 +11,6 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Header -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -42,7 +41,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                android:text="1. IZIN PERANGKAT (WAJIB DI OPPO)"
+                android:text="1. IZIN PERANGKAT (WAJIB)"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -202,7 +201,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Card 2: Kontrol Auto-Scan -->
+        <!-- Card 2: Kontrol Full-Auto 100% -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -215,7 +214,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="2. KONTROL AUTO-SCAN (NOL INPUT NAMA)"
+                android:text="2. KONTROL FULL-AUTO 100% (1x KLIK TINGGAL)"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -235,9 +234,36 @@
                 android:id="@+id/cbSimulationMode"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:checked="true"
-                android:text="Mode Simulasi (deteksi &amp; log saja, belum klik forward)"
+                android:checked="false"
+                android:text="Mode Simulasi (biarkan MATI agar benar-benar jalan &amp; kirim otomatis)"
                 android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+
+            <CheckBox
+                android:id="@+id/cbSendFallbackText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="Kirim teks ke chat yang TIDAK ADA / tidak open JP (semua nomor)"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Teks untuk chat bukan/tidak open JP (bisa diedit):"
+                android:textColor="@color/text_muted"
+                android:textSize="11sp" />
+            <EditText
+                android:id="@+id/etFallbackText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="6dp"
+                android:background="@drawable/bg_input"
+                android:padding="8dp"
+                android:text="bantu jp in"
                 android:textSize="12sp" />
 
             <CheckBox
@@ -254,7 +280,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:checked="false"
-                android:text="Scan layar daftar WA yg sedang terbuka (Label/Daftar/Arsip)"
+                android:text="Scan layar daftar WA yg sedang terbuka"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
 
@@ -263,7 +289,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:checked="true"
-                android:text="Lewati chat Grup otomatis (cek di header chat)"
+                android:text="Lewati chat Grup otomatis"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
 
@@ -272,7 +298,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:checked="true"
-                android:text="Hanya ambil bubble kirimanku (kanan/hijau) saat scan WA"
+                android:text="Hanya ambil bubble kirimanku (kanan/hijau) saat scan JP"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
 
@@ -281,7 +307,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:checked="false"
-                android:text="Kirim teks pembuka ('Jp') 1× sebelum forward per admin"
+                android:text="Kirim teks pembuka ('Jp') 1x sebelum forward per admin"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
 
@@ -335,19 +361,19 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
                 <Button
-                    android:id="@+id/btnClearNonAdmin"
+                    android:id="@+id/btnClearLogsTop"
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Hapus Cache Buyer"
+                    android:text="Simpan Opsi Cepat"
                     android:textAllCaps="false"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="@color/accent_emerald"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Card 3: Admin Terdeteksi & Blacklist -->
+        <!-- Card 3: Admin & Blacklist -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -360,7 +386,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
-                android:text="3. ADMIN TERDETEKSI OTOMATIS &amp; BLACKLIST"
+                android:text="3. PROGRES CHAT &amp; BLACKLIST"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -370,7 +396,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
-                android:text="Admin: 0 · Buyer di-skip: 0 · Blacklist: 0"
+                android:text="Admin JP: 0 · Selesai hari ini: 0 · Blacklist: 0"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -384,7 +410,7 @@
                 android:maxLines="8"
                 android:padding="8dp"
                 android:scrollbars="vertical"
-                android:text="Belum ada admin terdeteksi. Saat Mulai berjalan, bot otomatis mencatat semua admin JP."
+                android:text="Belum ada admin terdeteksi."
                 android:textColor="@color/text_primary"
                 android:textSize="11sp" />
 
@@ -392,7 +418,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Daftar Blacklist (pisah koma — bisa tambah lewat tombol BL di overlay)"
+                android:text="Daftar Blacklist (pisah koma — tombol BL di overlay)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -401,14 +427,14 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:background="@drawable/bg_input"
-                android:hint="Kosong — isi bila ada chat yg tidak ingin di-forward"
+                android:hint="Kosong — isi bila ada chat yg tidak ingin disentuh"
                 android:inputType="textMultiLine"
                 android:minLines="2"
                 android:padding="8dp"
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Card 4: KUNCI BAWAAN (SEMUA BISA DIEDIT & DIRESET) -->
+        <!-- Card 4: Kunci Bawaan -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -425,14 +451,6 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
-                android:text="Nomor HP sekarang BUKAN syarat wajib — format tanpa nomor tetap lolos otomatis selama cocok kunci produk/format."
-                android:textColor="@color/text_muted"
-                android:textSize="11sp" />
 
             <CheckBox
                 android:id="@+id/cbUseBuiltinKeys"
@@ -492,7 +510,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Kunci Merek / Sinyal Toko (pisah koma — opsional penguat)"
+                android:text="Kunci Merek / Sinyal Toko (pisah koma)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -510,7 +528,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Penanda Format Admin Bawaan (pisah koma — 'rekber' aman tidak diblokir)"
+                android:text="Penanda Format Admin Bawaan (pisah koma)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -528,7 +546,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Nomor Penjual Bawaan (OPSIONAL — bukan kunci wajib)"
+                android:text="Nomor Penjual Bawaan (OPSIONAL)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -585,7 +603,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Card 5: KUNCI EDITAN SAYA (CUSTOM / TAMBAHAN BEBAS) -->
+        <!-- Card 5: Kunci Editan Saya (Custom) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -602,14 +620,6 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
-                android:text="Tambahkan kata kunci produk/format barumu sendiri kapan saja — langsung ikut dipakai tanpa rebuild APK."
-                android:textColor="@color/text_muted"
-                android:textSize="11sp" />
 
             <CheckBox
                 android:id="@+id/cbUseCustomKeys"
@@ -634,7 +644,7 @@
                 android:layout_marginTop="2dp"
                 android:background="@drawable/bg_input"
                 android:gravity="top|start"
-                android:hint="Contoh:\nJASA_WEB=jasa website, landing page, web murah\nJASA_DESAIN=bikin poster, desain logo custom"
+                android:hint="Contoh:\nJASA_WEB=jasa website, landing page"
                 android:inputType="textMultiLine"
                 android:minLines="3"
                 android:padding="8dp"
@@ -644,7 +654,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Kunci Konten Custom Umum (pisah koma — cocok bebas)"
+                android:text="Kunci Konten Custom Umum (pisah koma)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -653,7 +663,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:background="@drawable/bg_input"
-                android:hint="Contoh: apk x jasa logo serba 3k, paket hemat sosmed"
                 android:inputType="textMultiLine"
                 android:minLines="2"
                 android:padding="8dp"
@@ -663,7 +672,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Penanda Format Custom (pisah koma — untuk format admin unik)"
+                android:text="Penanda Format Custom (pisah koma)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -672,7 +681,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:background="@drawable/bg_input"
-                android:hint="Contoh: titip iklan, bukan milik admin, promo member"
                 android:inputType="textMultiLine"
                 android:minLines="1"
                 android:padding="8dp"
@@ -682,7 +690,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Nomor Tambahan Custom (OPSIONAL, pisah koma)"
+                android:text="Nomor Tambahan Custom (OPSIONAL)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -691,7 +699,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:background="@drawable/bg_input"
-                android:hint="Contoh: 08xxxxxxxxxx (boleh kosong)"
                 android:padding="8dp"
                 android:textSize="12sp" />
 
@@ -699,7 +706,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Blokir Keras Custom (pisah koma — kata yang ingin ditolak)"
+                android:text="Blokir Keras Custom (pisah koma)"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
             <EditText
@@ -708,7 +715,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:background="@drawable/bg_input"
-                android:hint="Kosong — isi kata yang pasti bukan JP kamu"
                 android:inputType="textMultiLine"
                 android:minLines="1"
                 android:padding="8dp"
@@ -741,7 +747,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Card 6: Uji Deteksi Langsung -->
+        <!-- Card 6: Uji Deteksi -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -765,7 +771,7 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_input"
                 android:gravity="top|start"
-                android:hint="Tempel bubble format JP admin (dengan atau tanpa nomor) di sini..."
+                android:hint="Tempel format JP (dengan atau tanpa nomor)..."
                 android:inputType="textMultiLine"
                 android:minLines="3"
                 android:padding="8dp"
@@ -830,7 +836,7 @@
                 android:layout_marginTop="4dp"
                 android:background="@drawable/bg_input"
                 android:padding="8dp"
-                android:text="Belum ada uji pesan. Tombol Uji langsung membaca isi kolom Kunci Bawaan &amp; Custom di atas."
+                android:text="Belum ada uji pesan."
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -882,7 +888,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Batch admin / sesi"
+                        android:text="Batch chat / sesi"
                         android:textColor="@color/text_muted"
                         android:textSize="11sp" />
                     <EditText
@@ -904,7 +910,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Batas fwd harian"
+                        android:text="Batas aksi harian"
                         android:textColor="@color/text_muted"
                         android:textSize="11sp" />
                     <EditText
@@ -1029,7 +1035,7 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
                     <TextView
@@ -1051,7 +1057,7 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="4dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
                     <TextView
@@ -1062,28 +1068,6 @@
                         android:textSize="11sp" />
                     <EditText
                         android:id="@+id/etMaxProducts"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:background="@drawable/bg_input"
-                        android:inputType="number"
-                        android:padding="8dp"
-                        android:textSize="12sp" />
-                </LinearLayout>
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Skip (hari)"
-                        android:textColor="@color/text_muted"
-                        android:textSize="11sp" />
-                    <EditText
-                        android:id="@+id/etCacheDays"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
