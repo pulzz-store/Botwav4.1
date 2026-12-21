@@ -71,7 +71,7 @@ object ProductMatcher {
                 .uppercase(Locale.ROOT)
                 .replace(whitespaceRegex, "_")
                 .replace(productKeySanitizeRegex, "")
-                .ifBlank { continue }
+            if (rawName.isBlank()) continue
             val keys = trimmed.substring(sepIdx + 1)
                 .split(",")
                 .map { it.trim() }
