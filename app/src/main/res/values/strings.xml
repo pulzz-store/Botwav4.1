@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Asisten JP v4.1</string>
+    <string name="app_subtitle">PULZZ STORE · Auto-Scan Tanpa Wajib Nomor · Kunci Bawaan &amp; Custom</string>
+    <string name="accessibility_service_description">Memindai daftar chat WhatsApp secara lokal tanpa internet, mendeteksi admin JP dari kunci konten/produk dan penanda format (nomor HP hanya opsional, bukan wajib), lalu meneruskan ulang poster terbaru kembali ke chat admin yang sama dengan jeda dan batch aman.</string>
+    <string name="notif_channel_name">Kontrol Asisten JP v4.1</string>
+    <string name="notif_channel_desc">Menampilkan status overlay melayang Asisten JP yang berjalan di latar belakang.</string>
+    <string name="notif_title">Asisten JP v4.1 aktif</string>
+    <string name="notif_text_ready">Overlay kontrol auto-scan siap dipakai.</string>
+    <string name="notif_action_stop">Tutup Overlay</string>
+</resources>
